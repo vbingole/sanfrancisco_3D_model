@@ -3,6 +3,7 @@ from math import dist
 from collections import Counter
 import shapely
 names={2007933:'F Market & Wharves',1959009:'Powell–Hyde cable car',1959010:'Powell–Mason cable car',2852264:'California cable car',63223:'Muni Metro N Judah',63250:'Muni Metro T Third',2877693:'Muni Metro J Church',91022:'Muni Metro M Ocean View',63572:'Muni Metro K Ingleside',2124174:'Muni Metro L Taraval',2851725:'BART Blue Line',9605482:'Caltrain Local',14764484:'Golden Gate Ferry · Sausalito',13885468:'Treasure Island Ferry'}
+names.update({9599446:'San Francisco Bay Ferry · Pier 41',2007949:'22 Fillmore · trolleybus',2978568:'1 California · trolleybus'})
 ro={};restr=[];needed=set()
 def load(mask):return osmium.FileProcessor('../raw/sf.osm.pbf',mask)
 for r in load(osmium.osm.RELATION):

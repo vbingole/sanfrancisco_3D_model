@@ -1,5 +1,5 @@
 from fetch import *
-import numpy as np,osmium,mapbox_vector_tile as mvt
+import numpy as np,osmium
 from PIL import Image,ImageDraw
 from scipy.ndimage import gaussian_filter,map_coordinates
 import json,struct,gzip,math,csv,re
@@ -20,6 +20,7 @@ def dem(z,bounds,start,end,step,name):
  print(name,a.shape,a.min(),a.max())
  gzip.open('dist/'+name+'.gz','wb').write((a*10).astype('<i2').tobytes())
 def texture(z,bounds,start,end,size,name):
+ import mapbox_vector_tile as mvt
  scale=size/(end-start)
  im=Image.new('RGB',(size,size),(183,174,157) if z==12 else (151,156,118))
  d=ImageDraw.Draw(im)

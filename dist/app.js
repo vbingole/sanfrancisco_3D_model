@@ -1,3 +1,26 @@
+import { reuse } from './reuse.js'
+let composite
+import { streetLightField, wash } from './illumination.js'
+import { harbor } from './bay.js'
+let bayLife
+import { illuminate, modes, weatherFX, soundscape } from './weather.js'
+let condition = 'clear',
+  fx,
+  onboard = null,
+  orbiting = false,
+  lastDay = 'clear'
+const sound = soundscape(),
+  wet = { value: 0 }
+import { cars, people, orchard, fixtures } from './life.js'
+let autos, crowd, canopies, localTrees
+import { shoreline, icons2, details, painted, style } from './districts.js'
+const detailSet = new T.Group()
+let focus = [1e6, 1e6],
+  aerial,
+  mask
+import { terminal, Kit } from './architecture.js'
+import { optics } from './optics.js'
+let lens
 import * as T from './three.js'
 const $ = (s) => document.querySelector(s),
   cvs = $('#city'),
@@ -25,7 +48,7 @@ const fingers = new Map(),
 const v = (...a) => new T.Vector3(...a),
   geo = (lon, lat) => [(lon + 122.43) * 88100, (37.77 - lat) * 111000],
   ll = (x, z) => [x / 88100 - 122.43, 37.77 - z / 111000]
-const home = [2850, -2520, 1450, -125, 10.5],
+const home = [2930, -2560, 1210, -119, 14],
   goal = home.slice(),
   pose = home.slice(),
   fov = 1 / Math.tan(27 * rad)
@@ -43,27 +66,87 @@ const world = new T.Group(),
   structures = new T.Group(),
   streets = new T.Group()
 scene.add(world, bridges, structures, streets)
-const sky = new T.HemisphereLight(0xeef6ff, 0xffe1c7, 1.66),
+const sky = new T.HemisphereLight(0xeef6ff, 0xc2b19d, 1.66),
   sun = new T.DirectionalLight(0xffedda, 2.05)
 sun.position.set(-2200, 3200, 2000)
 scene.add(sky, sun)
-scene.fog = new T.FogExp2(0xc4dbe4, 0.00015)
+scene.fog = new T.FogExp2(0xb9cbd5, 0.00015)
 const sea = new T.Mesh(
-  new T.PlaneGeometry(180000, 180000),
-  new T.MeshBasicMaterial({ color: 0x367592 }),
+  new T.PlaneGeometry(180000, 180000, 120, 120),
+  new T.MeshBasicMaterial({ color: 0x183849 }),
 )
 sea.rotation.x = -Math.PI / 2
 scene.add(sea)
 function light() {
-  scene.background = new T.Color(night ? 0x0d182e : 0xb1d9f0)
-  scene.fog.color.set(night ? 0x111c38 : 0xc4dbe4)
-  sun.intensity = night ? 0.08 : 2.05
-  sky.intensity = night ? 0.24 : 1.66
-  sky.color.set(night ? 0x689fff : 0xeef6ff)
-  sea.material.color.set(night ? 0x071c36 : 0x367592)
+  night = condition === 'night'
+  illuminate(condition, lens, scene, sky, sun, renderer)
+  wet.value = Number(condition === 'rain')
+  sea.material.color.set(
+    night ? 0x08142b : condition === 'sunset' ? 0x302e33 : 0x173a45,
+  )
+  $('#weather').title = modes[condition][0]
+  $('#weather').textContent = 'Sky'
   waterStamp = ''
   $('#day').textContent = night ? '☀  Day' : '☾  Night'
   dirty = true
+}
+function setWeather(k) {
+  if (!Object.hasOwn(modes, k)) return
+  if (k !== 'night') lastDay = k
+  condition = k
+  light()
+}
+function leaveRide() {
+  if (!onboard) return
+  onboard = null
+  ride = false
+  $('#disembark').hidden = true
+  routeArt.visible = true
+  setStreet(false)
+  goal[2] = pose[2] = 170
+  goal[4] = pose[4] = 26
+  dirty = true
+}
+function board(i, seat) {
+  const line = lines[i]
+  const dist = (t) => {
+    let [x, z] = line.at(t.s)
+    return hypot(x - pose[0], z - pose[1])
+  }
+  const train = trains
+    .filter((t) => t.i === i)
+    .sort((a, b) => dist(a) - dist(b))[0]
+  if (!train) return
+  endTour()
+  closePopups()
+  active = null
+  $('#detail').hidden = true
+  setStreet(seat)
+  $('#walk').hidden = true
+  ride = true
+  routeArt.visible = false
+  onboard = { train, seat }
+  $('#disembark').hidden = false
+  running = true
+  dirty = true
+}
+function follow() {
+  const { train: t, seat } = onboard,
+    [x, z, a, underground] = t.line.at(t.s)
+  const boat = isBoat(t.i),
+    l = seat ? 1.8 : boat ? 135 : 72
+  const [u, v] = t.line.at(min(t.s + 8, t.line.L))
+  let yaw = hypot(u - x, v - z) < 0.05 ? a : atan2(u - x, v - z)
+  const dir = 180 - yaw / rad
+  pose.splice(0, 5, x, z, l, dir + (seat ? 0 : 29), seat ? 1 : boat ? 17 : 22)
+  goal.splice(0, 5, ...pose)
+  $('#disembark').textContent =
+    (underground ? 'Surface proxy · ' : '') +
+    'Exit ' +
+    (seat ? 'ride' : 'follow')
+}
+function isBoat(i) {
+  return i < 0 || (i >= 12 && i <= 14)
 }
 async function data(name, bin = false) {
   const r = await fetch(name + '.gz')
@@ -86,9 +169,9 @@ const tex = async (name) => {
 let dem, regional, roads, cells, doors
 function height(x, z) {
   let city = max(abs(x), abs(z)) < 8192,
-    n = city ? 1025 : 705,
+    n = city ? 2049 : 705,
     off = city ? 8192 : 24576,
-    step = city ? 16 : 128,
+    step = city ? 8 : 128,
     h = city ? dem : regional
   let a = clamp((x + off) / step, 0, n - 1.001),
     b = clamp((z + off) / step, 0, n - 1.001),
@@ -113,8 +196,8 @@ function terrain(map, city) {
     ))
   const start = city ? -8192 : -24576,
     end = city ? 8192 : 65536,
-    size = city ? 2048 : 8192,
-    step = city ? 16 : 256,
+    size = city ? 512 : 8192,
+    step = city ? 8 : 256,
     n = size / step
   for (let x = start; x < end; x += size)
     for (let z = start; z < end; z += size) {
@@ -143,8 +226,8 @@ function terrain(map, city) {
             idx.push(i, j, i + 4, i + 4, j, j + 4)
           }
         mesh.userData = {
-          x: x + 1024,
-          z: z + 1024,
+          x: x + 256,
+          z: z + 256,
           high: g.index,
           low: new T.Uint16BufferAttribute(idx, 1),
         }
@@ -177,7 +260,21 @@ function beam(group, a, b, r, c, rect = false) {
   group.add(o)
   return o
 }
+const decks = []
+function floor(x, z) {
+  for (let [a, b, h, w] of decks) {
+    const dx = b[0] - a[0],
+      dz = b[1] - a[1],
+      u = x - a[0],
+      v = z - a[1],
+      l = hypot(dx, dz),
+      t = (dx * u + dz * v) / l
+    if (t > 0 && t < l && abs(u * dz - v * dx) < (w * l) / 2) return h + 2.73
+  }
+  return height(x, z)
+}
 function bridge(a, b, h, w, top, c, towers) {
+  decks.push([a, b, h, w])
   const L = hypot(a[0] - b[0], a[1] - b[1]),
     g = new T.Group()
   bridges.add(g)
@@ -185,6 +282,27 @@ function bridge(a, b, h, w, top, c, towers) {
   g.rotation.y = atan2(b[0] - a[0], b[1] - a[1])
   box(g, 0, h, L / 2, w, 5, L, c)
   box(g, 0, h + 2.6, L / 2, w - 0.8, 0.25, L, 0x68635a)
+  let rail = new Kit(g),
+    deckLights = new Kit(g)
+  for (let k of [-1, 1]) {
+    for (let i of [0.25, 0.8, 1.45])
+      rail.box(k * (w / 2 - 0.38), h + 2.74 + i, L / 2, 0.15, 0.14, L, c)
+    rail.box(k * (w / 2 - 1.6), h + 2.8, L / 2, 2.5, 0.15, L, 0xb5aa96)
+    rail.box(k * 0.13, h + 2.74, L / 2, 0.1, 0.02, L, 0xffcb57)
+    for (let j = 0; j < L; j += 7) {
+      rail.box(k * (w / 2 - 0.38), h + 3.4, j, 0.16, 1.52, 0.16, c)
+      for (let r of [3.4, 6.8])
+        rail.box(k * r, h + 2.74, j, 0.115, 0.02, 2.9, 0xe4dec9)
+      rail.box(k * (w / 2 - 0.3), h - 2.2, j, 0.4, 6, 1, c, 0, 0.94)
+      if (j % 49 === 0) {
+        deckLights.box(k * 8.1, h + 11.64, j, 1.53, 0.28, 0.62, 0xffffff)
+        rail.col(k * 10.5, h + 7.3, j, 0.105, 9, c)
+        rail.box(k * 9, h + 11.8, j, 3.2, 0.2, 0.39, c)
+      }
+    }
+  }
+  rail.finish()
+  deckLights.finish(lampMat)
   for (const f of towers) {
     let z = f * L
     for (let s of [-1, 1]) box(g, s * w * 0.53, top / 2, z, 5, top, 8, c)
@@ -267,11 +385,15 @@ class Batch {
     return o
   }
 }
-const facade = new T.MeshLambertMaterial({
+const facade = new T.MeshStandardMaterial({
+    roughness: 0.78,
+    envMapIntensity: 0.3,
     vertexColors: true,
     side: T.DoubleSide,
   }),
-  flat = new T.MeshLambertMaterial({
+  flat = new T.MeshStandardMaterial({
+    roughness: 0.85,
+    envMapIntensity: 0.22,
     vertexColors: true,
     side: T.DoubleSide,
     polygonOffset: true,
@@ -287,7 +409,20 @@ function block(cell, lod) {
   let batch = new Batch()
   for (let [h, id, ...p] of cell[2]) {
     if (h < lod) break
-    if ([431972186, 24222973, 28824850].includes(id)) continue
+    if (
+      [
+        431972186,
+        24222973,
+        28824850,
+        558731934,
+        288371295,
+        99202294,
+        579646390,
+        30675038,
+        ...painted,
+      ].includes(id)
+    )
+      continue
     let pts = [],
       base = 1,
       bot = 999
@@ -301,7 +436,8 @@ function block(cell, lod) {
     }
     let y = base + h,
       co = colors[id % colors.length].slice()
-    co[2] = h > 55 && id % 4 != 1 ? 0.93 : id % 6 == 1 ? 0.2 : max(0.33, co[2])
+    let kind = style(id, h, pts[0].x, pts[0].y)
+    co[2] = (kind + 1) * 0.07
     for (let i = 0; i < pts.length; i++) {
       let a = pts[i],
         b = pts[(i + 1) % pts.length],
@@ -342,6 +478,15 @@ function roadView(x, z) {
   if (hypot(roadCenter[0] - x, roadCenter[1] - z) < 100) return
   embellish(x, z)
   streetscape(x, z)
+  canopies.start()
+  curbside.traverse((o) => {
+    if (o.isInstancedMesh) {
+      o.dispose()
+      o.material.dispose()
+    }
+  })
+  curbside.clear()
+  fixtures(curbside, x, z, graph, height, canopies)
   dispose(streets)
   roadCenter = [x, z]
   let b = new Batch()
@@ -377,7 +522,21 @@ function roadView(x, z) {
       for (let t = 0; t < len; t += 3) {
         let u = min(len, t + 3)
         strip(t - 0.15, u + 0.15, -w, w, 0.075, asphalt)
-        for (let s of [-1, 1]) strip(t, u, s * w, s * (w + 2.45), 0.19, pave)
+        for (let s of [-1, 1]) {
+          strip(t, u, s * w, s * (w + 2.45), 0.19, pave)
+          if (hypot(a - x, d - z) < 160) {
+            strip(t, u, s * w, s * (w + 0.17), 0.205, paint)
+            b.quad(
+              pt(t, s * w, 0.077),
+              pt(t, s * w, 0.19),
+              pt(u, s * w, 0.19),
+              pt(u, s * w, 0.077),
+              pave,
+              0.14,
+              u - t,
+            )
+          }
+        }
         if (width >= 10) strip(t, u, -0.085, 0.085, 0.13, stripe)
         if (width > 13 && t % 9 == 0)
           for (let s of [-1, 1]) strip(t, u, s * 3, s * 3 + 0.13, 0.13, paint)
@@ -395,15 +554,32 @@ function updateCity() {
   const [x, z, l] = pose,
     key = [Math.round(x / 100), Math.round(z / 100), Math.round(l / 100)].join()
   streets.visible = furniture.visible = fittings.visible = l < 600
+  treesNear.visible = trees.visible && streets.visible
+  curbside.visible = streets.visible
   if (streets.visible) roadView(x, z)
+  if (hypot(x - focus[0], z - focus[1]) > 80 || focus[2] !== l < 2600) {
+    for (let c of detailSet.children)
+      c.traverse((o) => {
+        if (o.isInstancedMesh) {
+          o.dispose()
+          o.material.dispose()
+        }
+      })
+    detailSet.clear()
+    if (l < 2600) details(detailSet, x, z, height, cells, l)
+    focus = [x, z, l < 2600]
+  }
   if (lastL == key) return
   lastL = key
   greenery()
   for (let m of world.children) {
     let a = m.userData
+
     if (a.high)
       m.geometry.index =
-        hypot(a.x - x, a.z - z) < 2050 && l < 7500 ? a.high : a.low
+        hypot(a.x - x, a.z - z) < (l < 400 ? 790 : 1250) && l < 3600
+          ? a.high
+          : a.low
   }
   for (let cell of cells) {
     let d = hypot(cell[0] * 512 + 256 - x, cell[1] * 512 + 256 - z)
@@ -711,6 +887,9 @@ function jump(a) {
   go([...geo(a[1], a[2]), a[3] || 850, a[4] ?? 25, a[5] ?? 34])
 }
 function go(p) {
+  flight = null
+  leaveRide()
+  orbiting = false
   active = null
   lastShadow = ''
   waterStamp = ''
@@ -723,6 +902,8 @@ function go(p) {
   dirty = true
 }
 function stop() {
+  flight = null
+  orbiting = false
   lastInput = performance.now()
 }
 function updated() {
@@ -746,7 +927,7 @@ function pan(dx, dy) {
 function zoomToPoint(x, y) {
   zoom(0.48, x, y, CW / 2, CH / 2)
 }
-function nearestRoad(x, z) {
+function nearestRoad(x, z, faceBuilding = false) {
   let best = Infinity,
     pt
   for (let [w, path, , name] of roads)
@@ -764,7 +945,11 @@ function nearestRoad(x, z) {
       if (r < best) {
         best = r
         let k = (((x - u) * dz - (z - y) * dx > 0 ? 1 : -1) * (w / 2 + 1)) / L
-        pt = [u + k * dz, y - k * dx, atan2(dx, -dz) / rad, name]
+        // Place office visitors on the opposite pavement to frame the frontage.
+        if (faceBuilding) k = -k
+        const px = u + k * dz, pz = y - k * dx
+        const yaw = faceBuilding ? atan2(x - px, pz - z) : atan2(dx, -dz)
+        pt = [px, pz, yaw / rad, name]
       }
     }
   return pt
@@ -776,7 +961,13 @@ function setStreet(on) {
   $('#walk').hidden = !on
   $('#street').setAttribute('aria-pressed', on)
 }
-function toggleStreet() {
+function toggleStreet(mode) {
+  flight = null
+  orbiting = false
+  if (onboard) {
+    leaveRide()
+    return
+  }
   if (!street && max(abs(goal[0]), abs(goal[1])) > 8150) {
     panel('Street view covers San Francisco').append(
       'Return to San Francisco to walk the mapped streets.',
@@ -784,8 +975,9 @@ function toggleStreet() {
     return
   }
   if (!street) {
-    let [x, z, a] = nearestRoad(goal[0], goal[1])
-    goal.splice(0, 5, x, z, 1.8, a, -3)
+    const front = mode === 'frontage'
+    let [x, z, a] = nearestRoad(goal[0], goal[1], front)
+    goal.splice(0, 5, x, z, 1.8, a, front ? -13 : -3)
     dragAs('rotate')
   } else goal.splice(2, 3, 310, goal[3], 33)
   setStreet(!street)
@@ -849,7 +1041,8 @@ function results() {
 }
 function choose(a) {
   endTour()
-  openPlace(a)
+  if (a.o && running) flightTo(a)
+  else openPlace(a)
 }
 
 function setup() {
@@ -865,9 +1058,26 @@ function setup() {
   bind('in', () => zoom(0.65))
   bind('out', () => zoom(1.54))
   bind('day', () => {
-    night = !night
-    light()
+    setWeather(night ? lastDay : 'night')
   })
+  bind('disembark', leaveRide)
+  bind('weather', () => {
+    const p = panel('Light & weather')
+    for (let [k, [name]] of Object.entries(modes)) {
+      const b = btn(p, name, () => {
+        setWeather(k)
+        closePopups()
+      })
+      b.setAttribute('aria-pressed', condition === k)
+    }
+    const b = btn(
+      p,
+      'Ambient sound',
+      () => b.setAttribute('aria-pressed', String(sound.toggle())),
+      'Synthesized · traffic, surf and bells',
+    )
+  })
+  bind('reveal', () => cinematic(false))
   bind('north', () => {
     goal[3] = 0
     dirty = true
@@ -887,6 +1097,28 @@ function setup() {
       })
       b.setAttribute('aria-pressed', g.visible)
     }
+    btn(
+      p,
+      'Cinematic orbit',
+      () => {
+        if (street) toggleStreet()
+        leaveRide()
+        orbiting = true
+        cinematic(true)
+      },
+      'Esc or tap the corner to exit',
+    )
+    btn(p, 'Hide controls', () => cinematic(true))
+    if (document.fullscreenEnabled)
+      btn(
+        p,
+        document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen',
+        async () => {
+          closePopups()
+          if (document.fullscreenElement) await document.exitFullscreen()
+          else await document.documentElement.requestFullscreen()
+        },
+      )
     btn(p, 'Transit · simulated', () => {
       p.hidden = true
       transit()
@@ -909,13 +1141,14 @@ function setup() {
     textNode(
       p,
       'p',
-      '© OpenStreetMap contributors · ODbL. OpenFreeMap and OpenMapTiles. Terrain by Mapzen on AWS. Three.js · MIT. Poly Haven textures · CC0.',
+      '© OpenStreetMap contributors · ODbL. OpenFreeMap and OpenMapTiles. USDA, USGS The National Map · 3DEP and aerial imagery. Regional heights from Mapzen. Walk cycle © Cesium, CC BY 4.0. Three.js · MIT. Poly Haven textures · CC0.',
     )
     textNode(
       p,
       'p',
       'Representative façades. Simulated traffic and service. Registration alone does not confirm occupancy.',
     )
+    source(p, 'SOURCES.md', 'Full credits and licenses')
     source(p, 'https://data.sfgov.org/d/g8m3-pdis', 'SF business registry')
     source(p, 'https://data.sfgov.org/d/ynuv-fyni', 'SF building data')
     source(p, 'https://www.openstreetmap.org/copyright', 'Map data licence')
@@ -924,6 +1157,9 @@ function setup() {
   q.oninput = q.onfocus = results
   window.onkeydown = (e) => {
     if (e.key == 'Escape') {
+      leaveRide()
+      orbiting = false
+      document.body.classList.remove('cinema')
       closePopups()
       $('#detail').hidden = true
       return
@@ -935,6 +1171,10 @@ function setup() {
     if (e.key == '/') {
       e.preventDefault()
       q.focus()
+      return
+    }
+    if (e.key.toLowerCase() === 'c') {
+      cinematic(!document.body.classList.contains('cinema'))
       return
     }
     keys.add(e.key.toLowerCase())
@@ -959,7 +1199,9 @@ function setup() {
       dirty = true
       return
     }
-    renderer.setPixelRatio(min(devicePixelRatio, CW < 740 ? 1.25 : 1.5))
+    renderer.setPixelRatio(
+      min(devicePixelRatio, CW < 740 ? 1.25 : 1.5) * quality.scale,
+    )
     renderer.setSize(CW, CH, false)
     dirty = true
   }
@@ -967,12 +1209,13 @@ function setup() {
 }
 function camera() {
   let [x, z, l, yaw, dip] = pose,
-    h = height(x, z),
+    h = floor(x, z),
     a = yaw * rad,
     b = dip * rad,
     u = sin(a) * cos(b),
     w = -cos(a) * cos(b)
   if (street) {
+    if (onboard) h = isBoat(onboard.train.i) ? 3.4 : floor(x, z) + 0.56
     cam.position.set(x, h + 1.88, z)
     cam.lookAt(x + u, h + 1.88 - sin(b), z + w)
   } else {
@@ -983,10 +1226,49 @@ function camera() {
   }
   cam.updateMatrixWorld()
   $('#north svg').style.transform = 'rotate(' + -yaw + 'deg)'
-  scene.fog.density = min(0.00014, 0.54 / (l + 1100))
+  scene.fog.density = min(
+    modes[condition][9],
+    (condition === 'fog' ? 1.34 : 1.23) / (l + 850),
+  )
+  fx?.(condition, cam)
+  sound.update(x, z, a, trains)
 }
 let last = 0,
   lastSim = 0
+const quality = { frames: 0, scale: 1, rate: 0, start: 0, count: 0 }
+function recordFrame(now) {
+  quality.frames++
+  if (!running) {
+    quality.start = 0
+    return
+  }
+  if (!quality.start) {
+    quality.start = now
+    quality.count = 0
+    return
+  }
+  let interval = now - quality.start
+  quality.count++
+  if (interval < 1300 || quality.count < 5) return
+  quality.rate = (1000 * quality.count) / interval
+  let next = clamp(
+    quality.scale +
+      (quality.rate < 8
+        ? -0.375
+        : quality.rate < 27
+          ? -0.125
+          : quality.rate > 53 && !quality.cached
+            ? 0.063
+            : 0),
+    0.625,
+    1,
+  )
+  quality.count = 0
+  quality.start = now
+  if (next === quality.scale) return
+  quality.scale = next
+  onresize()
+}
 function animate(now) {
   requestAnimationFrame(animate)
   let dt = min(0.1, (now - last) * 0.001)
@@ -998,7 +1280,11 @@ function animate(now) {
     let k = dt * (street ? (keys.has('shift') ? 10 : 3) : goal[2] * 0.63)
     walk(dx * k, dz * k)
   }
-  if (running && now - lastSim > 48) {
+  if (orbiting && !street && !onboard) {
+    goal[3] += dt * 3.1
+    dirty = true
+  }
+  if (running && now - lastSim > 14) {
     advance(min(0.16, (now - lastSim) * 0.001))
     lastSim = now
     dirty = true
@@ -1012,6 +1298,19 @@ function animate(now) {
       dirty = true
     } else pose[i] = goal[i]
   }
+  if (flight) {
+    const { start, dest, lift, t } = flight
+    const u = clamp((now - t) / 2350, 0, 1),
+      p = smooth(u),
+      mid = sin(Math.PI * p)
+    for (let i = 0; i < 5; i++)
+      pose[i] = goal[i] =
+        mix(start[i], dest[i], p) +
+        (i === 2 ? lift * mid : i === 4 ? 13 * mid : 0)
+    if (u >= 1) flight = null
+    dirty = true
+  }
+  if (onboard) follow()
   camera()
   if (!renderer) {
     software()
@@ -1022,14 +1321,15 @@ function animate(now) {
   drawMotion()
   placePins()
   display()
+  recordFrame(now)
 }
 async function start() {
   let city, bay
   ;[dem, regional, roads, cells, doors, city, bay] = await Promise.all([
-    data('sf', true),
+    data('relief', true),
     data('bay', true),
     data('roads'),
-    data('blocks'),
+    data('tiles/core'),
     data('doors'),
     tex(
       !renderer ||
@@ -1047,15 +1347,53 @@ async function start() {
   } else {
     setupSoftware(city.image, bay.image)
   }
+  const districts = ['ne', 'nw', 'se', 'sw'].map((k) => data('tiles/' + k))
   graphSetup(...(await Promise.all([data('traffic'), data('lines')])))
   if (renderer) {
-    await materials()
+    bayLife = harbor(moving, clock)
+    fx = weatherFX(scene, clock)
+    autos = cars(moving)
+    canopies = orchard(treesNear, clock)
+    localTrees = orchard(treesNear, clock)
+    ;[crowd] = await Promise.all([people(moving), materials()])
+    composite = reuse(
+      renderer,
+      scene,
+      cam,
+      [
+        structures,
+        bridges,
+        world,
+        furniture,
+        streets,
+        crossings,
+        fittings,
+        trees,
+        curbside,
+      ],
+      [
+        moving,
+        sea,
+        treesNear,
+        routeArt,
+        scene.userData.dome,
+        ...scene.children.filter((o) => o.userData.weather),
+      ],
+    )
     compact(bridges)
+    wash(bridges, darkness, true)
     compact(landmarks)
     shops = await data('shops')
     greenery()
   }
   setup()
+  for (const district of districts)
+    district.then((batch) => {
+      cells.push(...batch)
+      focus = [1e6, 1e6]
+      lastL = ''
+      dirty = true
+    })
   light()
   await discovery()
   restore()
@@ -1089,6 +1427,17 @@ async function start() {
     },
     get time() {
       return simTime
+    },
+    quality,
+    resume() {
+      running = true
+      dirty = true
+    },
+    board,
+    leaveRide,
+    setWeather,
+    get condition() {
+      return condition
     },
     pause() {
       running = false
@@ -1124,7 +1473,7 @@ const darkness = { value: 0 },
   landmarks = new T.Group(),
   trees = new T.Group(),
   furniture = new T.Group()
-structures.add(landmarks)
+structures.add(landmarks, detailSet)
 scene.add(trees, furniture)
 const reflection = new T.WebGLRenderTarget(512, 320),
   mirror = cam.clone()
@@ -1142,9 +1491,98 @@ const materials = async () => {
   treeData = t
   for (let m of [road, paving, plaster, brick])
     m.wrapS = m.wrapT = T.RepeatWrapping
+  if (window.localAsset || innerWidth < 750 || renderer.capabilities.maxTextureSize < 8192) {
+    aerial = await tex('ortho-mobile.jpg')
+  } else {
+    // Reassemble the original 8192px JPEG in order, without transcoding.
+    const parts = await Promise.all(['ortho.part0', 'ortho.part1'].map(async path => {
+      const res = await fetch(path)
+      if (!res.ok) throw new Error('Unable to load ' + path)
+      return res.blob()
+    }))
+    const uri = URL.createObjectURL(new Blob(parts, {type: 'image/jpeg'}))
+    try {
+      aerial = await tex(uri)
+    } finally {
+      URL.revokeObjectURL(uri)
+    }
+  }
+  const can = document.createElement('canvas')
+  can.width = can.height = 2048
+  const ctx = can.getContext('2d')
+  ctx.drawImage(world.children[0].material.map.image, 0, 0, 2048, 2048)
+  mask = ctx.getImageData(0, 0, 2048, 2048).data
+  const spill = streetLightField(roads)
+  const canopy = { value: await new T.TextureLoader().loadAsync('canopy.png') }
+  canopy.value.flipY = false
+  for (const o of world.children) {
+    const m = o.material
+    if (m.userData.baked) continue
+    m.userData.baked = true
+    const base = m.onBeforeCompile
+    m.onBeforeCompile = (s) => {
+      base(s)
+      s.uniforms.spill = spill
+      s.uniforms.dark = darkness
+      s.uniforms.canopy = canopy
+      s.uniforms.ortho = { value: aerial }
+      s.vertexShader =
+        'varying vec3 geoPos;\n' +
+        s.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\ngeoPos=position;',
+        )
+      s.fragmentShader =
+        'uniform sampler2D spill;uniform float dark;uniform sampler2D ortho;uniform sampler2D canopy;varying vec3 geoPos;\n' +
+        s.fragmentShader
+          .replace(
+            '#include <color_fragment>',
+            `
+      vec3 oc=texture2D(canopy,geoPos.xz/16384.+.5).rgb;
+      diffuseColor.rgb*=clamp(1.-oc.g*.66-oc.b*.53,.18,1.);
+      vec3 photo=texture2D(ortho,vec2(geoPos.x,-geoPos.z)/16384.+.5).rgb;
+      float da=distance(cameraPosition,geoPos);
+      if(max(abs(geoPos.x),abs(geoPos.z))<8100.&&length(photo)>.002){
+       vec3 surf=vec3(.28,.26,.229)*(.86+.12*photo.r);
+       if(diffuseColor.g>diffuseColor.r*1.03||photo.g>photo.r*1.12)surf=vec3(.101,.12,.053);
+       vec2 block=abs(fract(geoPos.xz*.37)-.5);
+       surf*=.94+.1*texture2D(ortho,fract(geoPos.xz*.004)).r;
+       if(max(block.x,block.y)>.497 && surf.r>.2)surf*=.77;
+       vec3 land=mix(surf,photo*.88, (.18+.82*smoothstep(14.,90.,da)));
+       diffuseColor.rgb=mix(diffuseColor.rgb,land,.94)*max(.35,1.-oc.g*.44-oc.b*.23);
+      }
+      float tile=fract(sin(dot(floor(geoPos.xz/2.),vec2(.518,15.42)))*100.);
+      diffuseColor.rgb*=.93+.1*tile;
+      `,
+          )
+          .replace(
+            '#include <opaque_fragment>',
+            `
+      if(max(abs(geoPos.x),abs(geoPos.z))<8150.){
+       float L=texture2D(spill,geoPos.xz/16384.+.5).x;
+       outgoingLight+=dark*vec3(.226,.125,.048)*L*L;
+      }
+      #include <opaque_fragment>`,
+          )
+    }
+  }
+  const loadLinear = async (name) => {
+    const m = await new T.TextureLoader().loadAsync(name + '.jpg')
+    m.wrapS = m.wrapT = T.RepeatWrapping
+    m.anisotropy = 4
+    return { value: m }
+  }
+  const [normalRoad, normalPave, roadGrain, paveGrain] = await Promise.all(
+    [
+      'asphalt_02nor_gl',
+      'concrete_pavementnor_gl',
+      'asphalt_02rough',
+      'concrete_pavementrough',
+    ].map(loadLinear),
+  )
   function surface(mat, vars, code, extra = '') {
     mat.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, vars, { darkness, clock })
+      Object.assign(s.uniforms, vars, { darkness, clock, wet })
       let both = 'varying vec3 wp; varying vec2 coord; varying vec3 norm;\n'
       s.vertexShader =
         both +
@@ -1154,7 +1592,7 @@ const materials = async () => {
         )
       s.fragmentShader =
         both +
-        'uniform float darkness;uniform float clock;\n' +
+        'uniform float darkness;uniform float clock;uniform float wet;\n' +
         Object.keys(vars)
           .map((k) => 'uniform sampler2D ' + k + ';')
           .join('\n') +
@@ -1168,41 +1606,100 @@ const materials = async () => {
             '#include <opaque_fragment>',
             extra + '\n#include <opaque_fragment>',
           )
+      if (mat === flat)
+        s.fragmentShader = s.fragmentShader.replace(
+          '#include <normal_fragment_maps>',
+          `
+        vec2 sq=wp.xz*(lum<.14?.14:.21);
+        float nearFactor=1.-smoothstep(18.,75.,distance(cameraPosition,wp));
+        vec3 grain=texture2D(normalRoad,sq).xyz;
+        if(lum>=.14)grain=texture2D(normalPave,sq).xyz;
+        normal=normalize(normal+mat3(viewMatrix)*vec3(grain.r-.5,0.,grain.g-.5)*nearFactor*.85);
+        roughnessFactor=mix(.51,.95,lum<.14?texture2D(roadGrain,sq).r:texture2D(paveGrain,sq).r);
+        roughnessFactor=mix(roughnessFactor,.087,wet*(.67+.33*smoothstep(.07,.21,texture2D(road,wp.xz*.043).r)));
+      `,
+        )
+      if (mat === facade)
+        s.fragmentShader = s.fragmentShader
+          .replace(
+            '#include <roughnessmap_fragment>',
+            '#include <roughnessmap_fragment>\nroughnessFactor=mix(.87,.15,glass);',
+          )
+          .replace(
+            '#include <metalnessmap_fragment>',
+            '#include <metalnessmap_fragment>\nmetalnessFactor=glass*.40;',
+          )
     }
     mat.customProgramCacheKey = () => code
   }
   surface(
     flat,
-    { road: { value: road }, paving: { value: paving } },
+    {
+      spill,
+      canopy,
+      road: { value: road },
+      paving: { value: paving },
+      normalRoad,
+      normalPave,
+      roadGrain,
+      paveGrain,
+    },
     `
  float lum=diffuseColor.r;
- if(lum<.14) diffuseColor.rgb=.034+texture2D(road,wp.xz*.14).rgb*.53;
- else if(lum<.54) diffuseColor.rgb=.1+texture2D(paving,wp.xz*.21).rgb*.69;
+ if(lum<.14) {
+  diffuseColor.rgb=.018+texture2D(road,wp.xz*.14).rgb*.42;
+  float wear=texture2D(road,wp.xz*.029).g;
+  diffuseColor.rgb*=.74+wear*2.1;
+  vec2 p=fract(wp.xz*.29+.065*wear);
+  if(min(p.x,p.y)<.005)diffuseColor.rgb*=.83;
+ }
+ else if(lum<.54) {
+ diffuseColor.rgb=.057+texture2D(paving,wp.xz*.21).rgb*.79;
+ vec2 joint=abs(fract(wp.xz*.7)-.5);
+ if(max(joint.x,joint.y)>.496)diffuseColor.rgb*=.56;
+ }
+ vec3 oc=texture2D(canopy,wp.xz/16384.+.5).rgb;
+ diffuseColor.rgb*=max(.29,1.-oc.g*.56-oc.b*.58)*(1.-.43*wet);
  `,
+    `float spillLight=texture2D(spill,wp.xz/16384.+.5).x;
+ outgoingLight+=darkness*vec3(.88,.53,.26)*diffuseColor.rgb*(.16+2.32*spillLight*spillLight);`,
   )
   surface(
     facade,
-    { plaster: { value: plaster }, brick: { value: brick } },
+    {
+      spill,
+      canopy,
+      ortho: { value: aerial },
+      plaster: { value: plaster },
+      brick: { value: brick },
+    },
     `
  vec2 q=coord;
- float type=vColor.b;
+ float type=floor(vColor.b/.07+.5)-1.;
  float glass=0.; vec3 glow=vec3(0.);
  vec2 rn=vec2(0.);
  if(q.x<-.5){
-  diffuseColor.rgb=vec3(.28,.28,.265)*(.64+texture2D(plaster,wp.xz*.16).r);
+  diffuseColor.rgb=vec3(.15,.15,.14)*(.37+texture2D(plaster,wp.xz*.16).r+texture2D(ortho,vec2(wp.x,-wp.z)/16384.+.5).r*3.);
   vec2 r=fract(wp.xz*.13);if(r.x>.77&&r.y>.77)diffuseColor.rgb*=.74;
  }else{
-  bool tall=type>.82;
+  bool tall=type==1.||type==2.||type==4.||type==5.||type==6.||type==7.;
   bool shop=q.y<4.65;
-  vec2 sc=tall?vec2(1.66,3.72):vec2(2.85,3.32);
+  vec2 sc=tall?vec2(type==4.?3.:type==5.?2.35:type==7.?1.22:1.69,type==4.?4.:3.8):vec2(2.74,3.32);
   vec2 f=vec2(q.x,(q.y-.65))/sc;
   vec2 u=fract(f);rn=floor(f)+floor(vColor.rg*140.);
   vec2 border=min(u,1.-u);
   vec2 margin=tall?vec2(.035,.088):vec2(.23,.186);
   if(shop){margin=vec2(.069,.068);border.y=min((q.y-.87)/4.,(4.36-q.y)/4.);}
-  bool red=type<.29;
+  if(!shop&&tall)margin=type==5.?vec2(.165,.05):type==4.?vec2(.14,.12):type==2.?vec2(.012,.024):type==7.?vec2(.06,.042):vec2(.025,.09);
+  bool red=type==0.||type==9.;
+  diffuseColor.b=max(.26,vColor.g*.8);
   vec3 stone=red?texture2D(brick,q*.28).rgb*1.15:diffuseColor.rgb*(.53+texture2D(plaster,q*.24).r*.9);
-  if(tall)stone=mix(vec3(.20,.24,.26),vec3(.62,.65,.65),step(.04,border.y));
+  if(tall)stone=type==5.?vec3(.21,.102,.069):type==4.?vec3(.45,.435,.407):type==7.?vec3(.115,.12,.125):type==2.?vec3(.08,.092,.1):mix(vec3(.21,.23,.25),vec3(.45,.44,.41),step(.05,border.y));
+  if(type==3.&&u.y>.89)stone=vec3(.42,.068,.026);
+  if(type==8.)stone*=.79+.21*smoothstep(0.,.14,fract(q.y*5.2));
+  if(type==9.)stone=mix(stone,vec3(.47,.36,.17),.24);
+  stone*=.92+.09*sin(floor(q.x*1.5)*33.+floor(q.y*.9));
+  stone*=1.-.22*(1.-smoothstep(.0,.11,abs(border.y-margin.y)));
   diffuseColor.rgb=stone;
   if(border.x>margin.x&&border.y>margin.y){
    glass=1.;
@@ -1210,9 +1707,27 @@ const materials = async () => {
    float rr=rnd(rn);
    vec3 view=normalize(wp-cameraPosition);
    vec3 ref=reflect(view,normalize(norm));
-   float band=sin(ref.x*8.+ref.z*13.+floor(ref.z*33.)*.13);
-   vec3 tint=mix(vec3(.017,.034,.048),vec3(.28,.51,.68),clamp(.4+.48*ref.y+.21*band,.0,1.));
-   tint*=.72+.3*rr;
+   vec3 tint=mix(vec3(.012,.018,.028),vec3(.25,.40,.52),smoothstep(-.38,.55,ref.y));
+   vec3 streetColor=mix(vec3(.023,.029,.041),vec3(.15,.159,.16),rnd(floor(wp.xz*.17)));
+   float mask=0.;
+   for(int k=0;k<7;k++){
+    if(q.y>115.||distance(wp,cameraPosition)>430.)break;
+    float stepLength=9.*pow(1.59,float(k));
+    vec3 target=wp+ref*stepLength;
+    float obstacle=textureLod(canopy,target.xz/16384.+.5,0.).r*255.;
+    if(obstacle>max(1.,q.y+ref.y*stepLength)){
+      vec2 panel=fract(vec2(dot(target.xz,vec2(.32,.31)),target.y*.28));
+      streetColor=vec3(.06,.071,.074)+vec3(.095,.087,.079)*max(step(panel.x,.27),step(panel.y,.23));
+      mask=1.;break;
+    }
+   }
+   tint=mix(tint,streetColor,mask*.77)*(.67+.41*rr);
+   if(type==5.)tint*=vec3(.88,.59,.41);
+   if(type==7.)tint*=vec3(.65,.81,.69);
+   if(type==2.)tint*=vec3(1.27,1.44,1.58);
+   if(type==4.)tint*=vec3(.54,.55,.53);
+   if(!tall)tint*=.56;
+   tint*=.75+.31*pow(1.-abs(dot(normalize(norm),view)),3.);
    if(shop){
     tint*=.45;
     float blinds=step(.88,fract(q.y*4.8));
@@ -1222,64 +1737,62 @@ const materials = async () => {
    }
    if(rr>.82&&u.y>.48)tint=mix(tint,vec3(.56,.54,.46),.42);
    diffuseColor.rgb=mix(vec3(.04),tint,glass);
-   if((rr>.67||shop)&&glass>.9)glow=mix(vec3(1.,.52,.17),vec3(.96,.9,.74),rnd(rn+2.))*(.3+.6*rr);
+   if((rr>.71+.12*sin(floor(f.y)*2.4+vColor.r*70.)||shop)&&glass>.9)glow=mix(vec3(1.,.52,.17),vec3(.96,.9,.74),rnd(rn+2.))*(.3+.6*rr);
   }
   if(!tall&&border.y<.026)diffuseColor.rgb*=.65;
-  float farFade=smoothstep(180.,1650.,distance(wp,cameraPosition));
-  vec3 distant=tall?vec3(.147,.232,.301)+.09*vec3(sin(q.y*1.68)*.42+sin(wp.x*.14+wp.z*.15)*.23):stone*.72;
-  diffuseColor.rgb=mix(diffuseColor.rgb,distant,farFade*.86);glow*=(1.-farFade*.52)*(.47+.42*rnd(rn+9.));
-  diffuseColor.rgb*=mix(.46,1.,smoothstep(.5,6.,q.y));
+  float farFade=smoothstep(.09,.62,max(fwidth(f.x),fwidth(f.y)));
+  vec3 distant=tall?(type==5.?vec3(.145,.083,.05):type==4.?vec3(.29,.27,.25):type==7.?vec3(.066,.102,.103):type==2.?vec3(.139,.208,.249):vec3(.101,.13,.15))+.09*vec3(sin(q.y*1.68)*.42+sin(wp.x*.14+wp.z*.15)*.23):stone*.72;
+  diffuseColor.rgb=mix(diffuseColor.rgb,distant,farFade*.88);glass=mix(glass,tall?.65:.13,farFade);glow*=(1.-farFade*.52)*(.47+.42*rnd(rn+9.));
+  vec3 ao=texture2D(canopy,wp.xz/16384.+.5).rgb;
+  diffuseColor.rgb*=mix(.42,1.,smoothstep(.5,7.,q.y))*(1.-.68*ao.b*exp(-q.y*.028));
  }
  `,
-    `outgoingLight+=glow*darkness+glass*vec3(.02,.04,.06)*(1.-darkness);`,
+    `outgoingLight+=darkness*diffuseColor.rgb*(.042+vec3(.39,.22,.12)*texture2D(spill,wp.xz/16384.+.5).x*exp(-max(q.y,0.)*.164))+glow*darkness*darkness*.62+glass*vec3(.02,.04,.06)*(1.-darkness);`,
   )
   surface(
     sea.material,
-    { reflection: { value: reflection.texture } },
+    {
+      normalRoad,
+      reflection: { value: reflection.texture },
+      coast: { value: world.children[0].material.map },
+    },
     `
  vec2 st=gl_FragCoord.xy/vec2(VIEW_W,VIEW_H);
- float s=sin(wp.x*.91+wp.z*.22+clock)+.46*sin(wp.z*1.7-wp.x*.44+clock*1.42)+.6*sin(wp.z*.48+wp.x*.41);
- s*=.25+.75*exp(-distance(wp,cameraPosition)*.002);vec3 vdir=normalize(cameraPosition-wp);
- vec3 mir=texture2D(reflection,vec2(1.-st.x,st.y)+vec2(.002,.011)*s).rgb;
- float fres=pow(1.-max(0.,vdir.y),3.);
- diffuseColor.rgb=mix(diffuseColor.rgb,mir,.13+fres*.48)+(.012+.009*s)*vec3(.5,1.,1.1)*(1.-darkness*.9);
+ vec2 p=wp.xz;vec3 vdir=normalize(cameraPosition-wp);
+ float range=length(wp-cameraPosition);
+ vec2 swell=texture2D(normalRoad,p*vec2(.006,.017)+clock*vec2(.005,.004)).rg-.5;
+ vec2 over=texture2D(normalRoad,p.yx*vec2(.098,.032)+clock*vec2(.009,.004)+swell*.047).rg-.5;
+ float chop=sin(p.x*.043+p.y*.052+clock*.79+swell.r*1.5);
+ float s=clamp((swell.x+over.y)*4.5+chop*.21,-1.4,1.4);
+ float fine=rnd(floor(p*2.+clock*.76))-.5;
+ float amp=.23+.77*exp(-range*.0017);
+ vec2 ripple=clamp((swell+over)*4.,vec2(-1.),vec2(1.))*amp+vec2(chop,-chop)*.076;
+ vec3 N=normalize(vec3(ripple.x*.095,1.,ripple.y*.14));
+ vec3 mir=texture2D(reflection,clamp(vec2(1.-st.x,st.y)+vec2(.006,.014)*ripple,0.,1.)).rgb;
+ float fres=pow(1.-max(0.,dot(vdir,N)),3.5);
+ float spec=pow(max(0.,dot(reflect(-vdir,N),solar)),260.);
+ vec2 uv=vec2(p.x,-p.y)/16384.+.5;
+ vec3 sampleCoast=textureLod(coast,uv,4.).rgb;
+ float shallow=step(abs(uv.x-.5),.498)*step(abs(uv.y-.5),.498)*smoothstep(.31,.89,sampleCoast.r/max(.001,sampleCoast.b));
+ float foam=shallow*smoothstep(.58,1.64,s+fine*1.4);
+ vec3 under=diffuseColor.rgb*(1.+shallow*.44)+vec3(.004,.007,.007)*s*amp;
+ diffuseColor.rgb=mix(under,mir,.17+fres*.54)+vec3(.91,.75,.52)*spec*(1.-darkness)*(1.-cover)*1.78+vec3(.58,.68,.64)*foam*(1.-.9*darkness);
  `.replace('vec2(VIEW_W,VIEW_H)', 'screenSize'),
   )
   let old = sea.material.onBeforeCompile
   sea.material.onBeforeCompile = (s) => {
     old(s)
     s.uniforms.screenSize = { value: screen }
-    s.fragmentShader = 'uniform vec2 screenSize;\n' + s.fragmentShader
+    s.uniforms.solar = lens.uniforms.direction
+    s.uniforms.cover = lens.uniforms.cloud
+    s.fragmentShader =
+      'uniform vec3 solar;uniform float cover;uniform vec2 screenSize;\n' +
+      s.fragmentShader
   }
-  const dome = new T.Mesh(
-    new T.SphereGeometry(88500, 32, 20),
-    new T.ShaderMaterial({
-      side: T.BackSide,
-      depthWrite: false,
-      uniforms: { darkness },
-      vertexShader:
-        'varying vec3 v; void main(){ v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `
- varying vec3 v; uniform float darkness;
- void main(){vec3 d=normalize(v);float y=max(0.,d.y);vec3 c=mix(vec3(.68,.79,.86),vec3(.065,.32,.65),pow(y,.56));float sun=pow(max(0.,dot(d,normalize(vec3(-.8,.48,.35)))),24.);c+=vec3(.68,.51,.35)*sun;gl_FragColor=vec4(mix(c,vec3(.002,.006,.024)+.036*exp(-y*12.),darkness),1.);
- #include <colorspace_fragment>
- }`,
-    }),
-  )
-  dome.renderOrder = -10
-  scene.add(dome)
-  scene.userData.dome = dome
+  lens = await optics(renderer, scene, cam, sun, sky, clock, darkness)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.autoUpdate = false
-  renderer.shadowMap.type = T.PCFShadowMap
-  sun.castShadow = true
-  sun.shadow.mapSize.set(
-    innerWidth < 740 ? 1024 : 2048,
-    innerWidth < 740 ? 1024 : 2048,
-  )
-  sun.shadow.normalBias = 0.27
-  sun.shadow.bias = -0.00017
-  scene.add(sun.target)
+  renderer.shadowMap.type = T.PCFSoftShadowMap
   for (let o of world.children) o.receiveShadow = true
   icons()
 }
@@ -1351,43 +1864,12 @@ function icons() {
       slate,
       j * 0.524,
     )
-  x = 3218
-  z = -2825
-  y = height(x, z)
-  const g = new T.Group()
-  g.position.set(x, y, z)
-  g.rotation.y = 0.67
-  landmarks.add(g)
-  box(g, 0, 15, 0, 15, 30, 15, white)
-  box(g, 0, 33, 0, 13, 13, 13, 0xe5dbc3)
-  box(g, 0, 40, 0, 15, 1, 15, slate)
-  for (let i = 0; i < 4; i++) {
-    const f = new T.Group()
-    g.add(f)
-    f.rotation.y = (i * Math.PI) / 2
-    for (let j of [-4, -2, 0, 2, 4]) box(f, j, 24, 7.56, 1.2, 7, 0.24, slate)
-    let face = column(f, 0, 6.65, 32.9, 4.3, 4.3, 0.24, 0xfffdeb)
-    face.rotation.x = Math.PI / 2
-    for (let j = 0; j < 12; j++)
-      box(
-        f,
-        3.68 * sin(j * 0.524),
-        33 + 3.68 * cos(j * 0.524),
-        6.9,
-        0.26,
-        0.52,
-        0.15,
-        slate,
-      )
-    beam(f, [0, 33, 7], [1.6, 34, 7], 0.22, slate)
-    beam(f, [0, 33, 7], [-2.3, 34.8, 7], 0.19, slate)
-  }
-  for (let i of [-4, 4])
-    for (let j of [-4, 4]) box(g, i, 44, j, 1.2, 8, 1.2, white)
-  column(g, 0, 0, 48, 0.5, 8, 19, 0x557973, 4).rotation.y = 0.785
-  column(g, 0, 0, 67, 0.12, 0.4, 6, 0xd1b06c)
-  for (let s of [-1, 1]) box(g, 1, 15, s * 57, 29, 2, 92, 0x8e6950)
-  for (let j = -17; j <= 17; j++) box(g, -16, 6, j * 5.7, 1.6, 12, 1.4, white)
+  terminal(landmarks, height, darkness)
+  const districtLandmarks = new T.Group()
+  landmarks.add(districtLandmarks)
+  icons2(districtLandmarks, height, geo)
+  shoreline(districtLandmarks, height)
+  wash(districtLandmarks, darkness, false)
   x = 3751
   z = 232
   y = height(x, z)
@@ -1412,29 +1894,74 @@ function icons() {
     o.castShadow = o.receiveShadow = true
   })
 }
+const foliage = new T.MeshLambertMaterial({ color: 0x9b9e7c })
+foliage.onBeforeCompile = (s) => {
+  s.vertexShader =
+    'varying vec3 leafPoint;\n' +
+    s.vertexShader.replace(
+      '#include <begin_vertex>',
+      `
+  vec3 transformed=position*(.97+.108*sin(position.y*21.+position.x*12.)+cos(position.z*27.)*.08);leafPoint=transformed;
+  transformed.x+=.028*sin(position.y*19.);
+ `,
+    )
+  s.fragmentShader =
+    'varying vec3 leafPoint;\n' +
+    s.fragmentShader.replace(
+      '#include <color_fragment>',
+      `
+ #include <color_fragment>
+ float a=fract(sin(dot(floor(leafPoint*24.),vec3(.48,15.,1.5)))*476.18);
+ float fine=fract(sin(dot(floor(leafPoint*72.),vec3(.91,17.,1.5)))*367.43);
+ float d=1.-smoothstep(20.,260.,length(vViewPosition));
+ if((a*.49+fine*.51)<.28*d)discard;
+ diffuseColor.rgb*=(.48+leafPoint.y*.36+a*.35+fine*.35);
+ `,
+    )
+}
 let grove = [1e6, 1e6]
 function greenery() {
-  if (hypot(grove[0] - pose[0], grove[1] - pose[1]) < 600) return
+  if (
+    hypot(grove[0] - pose[0], grove[1] - pose[1]) < 108 &&
+    grove[2] < 600 === pose[2] < 600
+  )
+    return
+  localTrees.start()
   grove = pose.slice()
-  for (let o of trees.children) o.dispose()
+  for (let o of trees.children) {
+    o.dispose()
+    if (o.geometry !== tube) o.geometry.dispose()
+  }
   trees.clear()
   const leaf = new T.IcosahedronGeometry(1, 0),
     trunks = new T.InstancedMesh(tube, mat(0x685444), treeData.length),
-    crowns = new T.InstancedMesh(leaf, mat(0xffffff), treeData.length * 2)
+    crowns = new T.InstancedMesh(leaf, foliage, treeData.length * 2)
   let d = new T.Object3D(),
     i = 0
   for (let [x, z] of treeData) {
-    if (hypot(x - pose[0], z - pose[1]) > 2050) continue
+    if (hypot(x - pose[0], z - pose[1]) > (pose[2] < 600 ? 950 : 1640)) continue
     if (max(abs(x), abs(z)) > 8150) continue
+    let mi = 4 * ((1024 + Math.floor(z / 8)) * 2048 + 1024 + Math.floor(x / 8))
+    if (mask[mi + 2] > mask[mi] * 1.5 || hypot(x - 3220, z + 2830) < 102)
+      continue
     let y = height(x, z),
       s = 2.1 + abs(sin(z * 831.3)) * 1.45
+    const leafy =
+      pose[2] < 600 &&
+      hypot(x - pose[0], z - pose[1]) < 162 &&
+      localTrees.room()
+    if (leafy) {
+      localTrees.add(x, y, z, s * 3.22)
+      s *= 0.79
+    }
     d.position.set(x, y + s, z)
     d.scale.set(0.16, s, 0.16)
     d.updateMatrix()
     trunks.setMatrixAt(i, d.matrix)
     for (let k = 0; k < 2; k++) {
       d.position.set(x + (k - 0.5) * s * 0.66, y + s * (2 + k * 0.38), z)
-      d.scale.set(0.86 * s, 1.12 * s, 0.85 * s)
+      if (leafy) d.scale.setScalar(0.00001)
+      else d.scale.set(0.86 * s, 1.12 * s, 0.85 * s)
       d.updateMatrix()
       crowns.setMatrixAt(i * 2 + k, d.matrix)
       crowns.setColorAt(
@@ -1454,8 +1981,8 @@ function greenery() {
   crowns.castShadow = true
 }
 function display() {
-  darkness.value = night ? 1 : 0
-  clock.value = performance.now() / 1000
+  darkness.value = modes[condition][8]
+  clock.value = simTime
   renderer.getDrawingBufferSize(screen)
   lampMat.color.set(night ? 0xffdf9b : 0xbcc5c7)
   const [x, z, l] = pose,
@@ -1463,25 +1990,11 @@ function display() {
       Math.round(x / 100),
       Math.round(z / 100),
       Math.round(l / 180),
-      night,
+      condition,
     ].join()
-  scene.userData.dome.position.copy(cam.position)
-  if (stamp !== lastShadow) {
-    const r = clamp(l * 0.85, 380, 2400)
-    sun.position.set(x - 1700, 1950, z - 520)
-    sun.target.position.set(x, 0, z)
-    Object.assign(sun.shadow.camera, {
-      left: -r,
-      right: r,
-      bottom: -r,
-      top: r,
-      near: 40,
-      far: 6000,
-    })
-    sun.shadow.camera.updateProjectionMatrix()
-    renderer.shadowMap.needsUpdate = !night
-    lastShadow = stamp
-  }
+  lens.update(pose, night, stamp)
+  facade.envMapIntensity = 0.018 + 0.396 * (1 - darkness.value)
+  flat.envMapIntensity = night ? 0.01 : 0.26 + wet.value * 0.72
   const ws =
     pose.map((n, i) => Math.round(n / (i >= 3 ? 2 : 40))).join() + night
   if (
@@ -1502,7 +2015,12 @@ function display() {
     sea.visible = true
     waterStamp = ws
   }
-  renderer.render(scene, cam)
+  composite(
+    [pose.join(), street, condition, cells.length, cam.aspect].join(),
+    screen,
+    quality,
+    running,
+  )
 }
 let shops = []
 function embellish(x, z) {
@@ -1528,7 +2046,7 @@ function embellish(x, z) {
         }
       }
   for (let [a, b, name] of shops) {
-    if (hypot(a - x, b - z) > 155) continue
+    if (hypot(a - x, b - z) > 155 || hypot(a - 3220, b + 2830) < 115) continue
     let best = 17,
       hit
     for (let [u, w, dx, dz, L] of walls) {
@@ -1684,7 +2202,7 @@ function graphSetup([edges, signals, turns], routes) {
     if (!['yes', '1', 'true'].includes(one)) edge(m, n, p.slice().reverse())
   }
   lines = routes.map(([name, path, stops, id], i) => {
-    if (i >= 12) stops[0][0] = 'San Francisco Ferry Building'
+    if (isBoat(i)) stops[0][0] = 'San Francisco Ferry Building'
     const line = {
       name,
       stops,
@@ -1692,11 +2210,11 @@ function graphSetup([edges, signals, turns], routes) {
       ...trace(path),
       speed: i < 4 ? 4.15 : i < 10 ? 11 : i < 12 ? 19 : 9,
     }
-    for (let j = 0; j < (i >= 12 ? 1 : Math.ceil(line.L / 1100)); j++)
+    for (let j = 0; j < (isBoat(i) ? 1 : Math.ceil(line.L / 1100)); j++)
       trains.push({
         line,
         i,
-        s: i >= 12 ? (i === 12 ? 320 : 1090) : j * 1100 + 35,
+        s: isBoat(i) ? (i === 12 ? 320 : 1090) : j * 1100 + 35,
         wait: 0,
       })
     return line
@@ -1714,7 +2232,7 @@ function graphSetup([edges, signals, turns], routes) {
       stops: [],
       speed: 6,
     },
-    i: 14,
+    i: -1,
     s: 5380,
     wait: 0,
   })
@@ -1777,6 +2295,8 @@ function spawn() {
         if (rand() < 0.62)
           vehicles.push({
             e,
+            kind: vehicles.length % 9,
+            spin: 0,
             next: pick(e),
             s: min(e.L - 13, (i + 0.23 + rand() * 0.48) * 42),
             v: 2 + rand() * 3,
@@ -1863,7 +2383,9 @@ function advance(dt) {
       if (dist < 10) desired = min(desired, 5)
       c.braking = desired < c.v - 0.2 || desired < 0.4
       c.v += clamp(desired - c.v, -4.6 * dt, 2.25 * dt)
-      c.s += min(c.v * dt, max(0, gap))
+      const travel = min(c.v * dt, max(0, gap))
+      c.s += travel
+      c.spin = ((c.spin || 0) + travel / 0.331) % (2 * Math.PI)
       if (c.s >= e.L) {
         if (c.next) {
           c.s -= e.L
@@ -1888,14 +2410,20 @@ function advance(dt) {
     for (let stop of t.line.stops)
       if (t.s < stop[3] && next >= stop[3]) {
         next = stop[3]
-        t.wait = t.i > 11 ? 18 : 6
+        t.wait = isBoat(t.i) ? 18 : 6
         break
       }
     t.s = next >= t.line.L ? 0 : next
   }
 }
 function human(x, z, a, i, m = 1) {
-  let y = height(x, z) + 0.23
+  let y = floor(x, z) + 0.2
+  if (
+    hypot(x - cam.position.x, z - cam.position.z) < 77 &&
+    cam.position.y - y < 50 &&
+    crowd.draw(x, y, z, a, i, simTime, m, night)
+  )
+    return
   const stride = sin(simTime * 5 + i) * 0.145 * m
   instance(
     x,
@@ -1949,6 +2477,9 @@ function human(x, z, a, i, m = 1) {
     )
 }
 function drawMotion() {
+  bayLife.update(simTime)
+  autos.start(night)
+  crowd.start()
   fleet.count = lamps.count = tires.count = spheres.count = 0
   const [cx, cz, l] = pose
   if (l < 3300) {
@@ -1970,8 +2501,8 @@ function drawMotion() {
           a += turn * u
         }
       }
-      if (hypot(x - cx, z - cz) > 650) continue
-      let y = height(x, z) + 0.21,
+      if (hypot(x - cx, z - cz) > (street ? 360 : 650)) continue
+      let y = floor(x, z) + 0.21,
         p = -atan2(
           height(x + sin(a) * 2, z + cos(a) * 2) -
             height(x - sin(a) * 2, z - cos(a) * 2),
@@ -1990,23 +2521,64 @@ function drawMotion() {
           p,
           em,
         )
+      if (quality.scale < 1 && l > 720) {
+        if (!c.bike) {
+          part(0, 0.52, 0, 1.82, 0.76, 4.39, c.paint)
+          part(0, 1.1, -0.1, 1.65, 0.54, 2.33, 0x2a343f)
+          if (night || c.braking)
+            for (let k of [-1, 1])
+              part(0.64 * k, 0.6, -2.21, 0.4, 0.15, 0.06, 0xe82c24, true)
+        }
+        continue
+      }
       if (c.bike) {
+        for (let k of [-1, 1]) {
+          part(0.115 * k, 1.09, 0.251, 0.084, 0.552, 0.111, c.paint, 3)
+          part(
+            0.109 * k,
+            0.656 + 0.13 * k * sin(c.spin),
+            0.045,
+            0.104,
+            0.681,
+            0.17,
+            0x29262c,
+            3,
+          )
+          part(
+            0.128 * k,
+            0.33 + 0.129 * k * sin(c.spin),
+            0.1,
+            0.111,
+            0.123,
+            0.295,
+            0x29262c,
+          )
+        }
+        part(0, 0.959, 0.52, 0.58, 0.049, 0.057, 0x212127)
+        part(0, 0.65, 0.52, 0.059, 0.63, 0.061, 0x3e4741)
         part(0, 0.6, 0, 0.13, 0.22, 1.65, 0xda422a)
         part(0, 1.15, 0, 0.43, 0.7, 0.34, c.paint)
         part(0, 1.63, 0.06, 0.28, 0.3, 0.28, 0xf3ca64, 3)
         for (let s of [-1, 1])
           part(0, 0.32, 0.64 * s, 0.078, 0.6, 0.6, 0x23242a, 2)
       } else {
-        part(0, 0.56, 0, 1.84, 0.76, 4.36, c.paint)
-        part(0, 1.08, -0.19, 1.59, 0.64, 2.55, 0x223444)
-        part(0, 1.41, -0.19, 1.6, 0.1, 2.46, c.paint)
+        autos.draw(
+          c,
+          x,
+          y - 0.117,
+          z,
+          a,
+          p,
+          turn,
+          d,
+          part,
+          hypot(x - cx, z - cz) < 78 && l < 160,
+        )
         for (let s of [-1, 1]) {
-          for (let t of [-1, 1])
-            part(s * 0.85, 0.31, t * 1.36, 0.28, 0.65, 0.65, 0x212129, 2)
           part(
             0.65 * s,
-            0.66,
-            -2.2,
+            0.579,
+            -2.254,
             0.4,
             0.17,
             0.07,
@@ -2029,6 +2601,9 @@ function drawMotion() {
       }
     }
     for (let [i, q] of walkers.entries()) {
+      if (quality.scale < 1 && l > 720) break
+      if (street && hypot(q.e.path[0][0] - cx, q.e.path[0][1] - cz) > 230)
+        continue
       let e = q.e,
         s = q.s,
         side = q.side,
@@ -2054,6 +2629,7 @@ function drawMotion() {
             true,
           )
         }
+        if (t > 25 && t < 33) human(x, z, a + Math.PI / 2, i, 0)
         if (t >= 33)
           human(
             ...e.at(e.L - 7.6, r * (1 - (2 * (t - 33)) / 9)).slice(0, 2),
@@ -2061,19 +2637,23 @@ function drawMotion() {
             i,
           )
       } else {
-        let t = (simTime * 1.22 + s) % (e.L * 2),
+        let pace = 1.09 + 0.33 * (1 + sin(i * 51)) + (i % 11 === 0 ? 0.76 : 0),
+          t = (simTime * pace + s) % (e.L * 2),
           [u, w, b] = e.at(t > e.L ? 2 * e.L - t : t, r * side)
-        human(u, w, b + (t > e.L ? Math.PI : 0), i)
+        human(u, w, b + (t > e.L ? Math.PI : 0), i, pace / 1.34)
       }
     }
   }
   crossings.visible = l < 3300
-  for (let { line, s, i } of trains) {
+  for (let { line, s, i, wait } of trains) {
     let [x, z, a, tunnel] = line.at(s),
-      boat = i >= 12,
-      ship = i === 14,
+      boat = isBoat(i),
+      ship = i === -1,
       cable = i >= 1 && i <= 3
     if (tunnel && selectedLine !== i) continue
+    if (!boat && hypot(x - cx, z - cz) > max(1350, l * 2)) continue
+    if (onboard?.seat && onboard.train.line === line && onboard.train.s === s)
+      continue
     let y = boat ? 0 : height(x, z) + 0.27
     let slope = boat
       ? 0
@@ -2124,19 +2704,15 @@ function drawMotion() {
           k > 0 ? 0xf92824 : 0x12ff83,
           true,
         )
-        for (let j = 0; j < 22; j++)
-          part(
-            k * (B * 0.42 + j * 0.67),
-            0.15,
-            -L / 2 - j * 2,
-            1.8 + rand(),
-            0.18,
-            1.9,
-            j % 2 ? 0xbbd5d4 : 0x97bebe,
-          )
+        if (!ship)
+          for (let j = -9; j < 9; j += 1.75)
+            part(k * 4.2, 4, j, 0.12, 2.5, 0.16, 0xdddbcd)
       }
+      bayLife.wake(i, x, z, a, L, B, wait > 0)
+      part(0, 9.4, 0, 0.2, 4.2, 0.2, 0xd9d7cf)
+      part(0, 10.89, 0, 2.8, 0.23, 0.34, 0xfaf8e6)
     } else {
-      let D = cable ? 8 : i === 0 ? 14 : i >= 10 ? 21 : 18,
+      let D = cable ? 8 : i === 0 ? 14 : i >= 15 ? 12 : i >= 10 ? 21 : 18,
         C = cable
           ? 0x992e22
           : i === 0
@@ -2149,9 +2725,19 @@ function drawMotion() {
       part(0, 2.92, 0, 2.68, 0.55, D, 0xf2e3bd)
       for (let k = -D / 2 + 0.4; k < D / 2; k += 1.9)
         part(0, 2, k, 2.57, 1.49, 0.12, 0xd4bea2)
+      if (i >= 15) {
+        for (let k of [-1, 1]) {
+          for (let w of [-3.7, 3.7])
+            part(k * 1.21, 0.52, w, 0.26, 0.98, 0.98, 0x191b1d, 2)
+          part(k * 0.55, 4.48, -1.89, 0.065, 3.35, 0.07, 0x343737)
+          part(k * 0.92, 1.01, 6, 0.31, 0.15, 0.08, 0xeee8dd, true)
+        }
+        part(0, 3.3, 1, 1.7, 0.38, 5, 0x989d9e)
+      }
       if (cable) part(0, 3.35, 0, 1.7, 0.43, D - 1, 0x8c542a)
     }
   }
+  autos.end()
   for (let m of [fleet, lamps, tires, spheres]) {
     m.instanceMatrix.needsUpdate = true
     if (m.instanceColor) m.instanceColor.needsUpdate = true
@@ -2218,6 +2804,13 @@ function showLine(i) {
   let b = document.createElement('b')
   b.textContent = line.name
   p.append(b)
+  btn(p, 'Follow vehicle', () => board(i, false), 'Simulated service')
+  btn(
+    p,
+    'Ride along',
+    () => board(i, true),
+    'Forward view · underground sections shown above ground',
+  )
   let chooseStop = (x, z, d = 320) => {
     go([x, z, d, 20, 48])
     p.hidden = false
@@ -2229,7 +2822,7 @@ function showLine(i) {
 }
 let offices = [],
   venues = [],
-  tech = true,
+  tech = false,
   regionalMode = false,
   active = null,
   byBuilding = new Map(),
@@ -2313,7 +2906,14 @@ async function discovery() {
     ['Lands End', -122.507, 37.787],
     ['Baker Beach', -122.484, 37.794],
     ['Oracle Park', -122.3893, 37.7786],
-    ['Chase Center', -122.3875, 37.7679],
+    ['Chase Center', -122.3875, 37.7679, 380, 78, 21],
+    ['Ghirardelli Square', -122.4231, 37.8057, 260, 171, 21],
+    ['Pier 39', -122.4105, 37.80999, 420, -15, 31],
+    ['Painted Ladies', -122.43284, 37.7762, 129, 75, 20],
+    ['Lombard Street', -122.41865, 37.8021, 382, -80, 39],
+    ['Dragon Gate', -122.4056, 37.79067, 127, 11, 26],
+    ['Sutro Tower', -122.4528, 37.7552, 811, -57, 21],
+    ['Conservatory of Flowers', -122.46018, 37.77258, 162, 1, 19],
     ['Exploratorium', -122.3973, 37.8015],
     ['SFMOMA', -122.401, 37.7857, 425],
   )
@@ -2331,6 +2931,11 @@ async function discovery() {
     dirty = true
     markerStamp = ''
     closePopups()
+    if (tech) officePanel()
+    else {
+      sector = ''
+      recordType = ''
+    }
   }
   $('#transit').onclick = transit
   $('#explore').onclick = explore
@@ -2352,7 +2957,7 @@ function placePins() {
     regionalMode
   if (markerStamp === stamp) return
   markerStamp = stamp
-  const limit = CW < 740 ? 4 : 6,
+  const limit = CW < 740 ? 3 : 6,
     seen = []
   for (let [a, b] of pins) b.hidden = true
   if (!tech || street || selectedLine !== -1) return
@@ -2365,9 +2970,10 @@ function placePins() {
       focus = active === a
     if (
       !focus &&
-      ((active?.o && l < 1200) ||
+      (!matchesOffice(a) ||
+        (active?.o && l < 1200) ||
         (!expanded && r.city != 'San Francisco') ||
-        r.ended ||
+        (r.ended && recordType !== 'Former location') ||
         (l > 14500 && r.city == 'San Francisco' && rank(a) > 0) ||
         hypot(u - x, w - z) > l * 1.55)
     )
@@ -2397,19 +3003,132 @@ function placePins() {
     if (seen.length >= limit) break
   }
 }
+let sector = '',
+  recordType = '',
+  flight = null
+function chooseFilter(p, label, key, value, fn) {
+  const s = document.createElement('select')
+  s.setAttribute('aria-label', label)
+  s.add(new Option(label, ''))
+  for (let k of [...new Set(offices.map((a) => a.o[key]))].sort())
+    s.add(new Option(k, k))
+  s.value = value
+  s.onchange = () => {
+    fn(s.value)
+    markerStamp = ''
+    dirty = true
+  }
+  p.append(s)
+}
+function matchesOffice(a) {
+  return (
+    (!sector || a.o.category === sector) &&
+    (!recordType || a.o.office_type === recordType)
+  )
+}
+function directoryList(p, rows, from) {
+  p.replaceChildren()
+  const d = (a) => hypot(a.pos[0] - from[0], a.pos[1] - from[1])
+  textNode(p, 'small', rows.length + ' records')
+  for (let a of rows) {
+    const m = d(a)
+    btn(
+      p,
+      a[0],
+      () => openPlace(a),
+      a.o.office_type +
+        ' · ' +
+        (m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(1) + ' km') +
+        ' · ' +
+        a.o.address,
+    )
+  }
+}
+function nearbyOffices(from = pose) {
+  $('#detail').hidden = true
+  $('#panel').hidden = true
+  const p = panel('Nearby tech & investors')
+  const d = (a) => hypot(a.pos[0] - from[0], a.pos[1] - from[1])
+  const rows = offices
+    .filter((a) => !a.o.ended && a !== active && d(a) < 5000)
+    .sort((a, b) => d(a) - d(b))
+  let r = textNode(p, 'div', '')
+  function refresh(k) {
+    directoryList(
+      r,
+      rows.filter((a) => !k || a.o.category === k).slice(0, 35),
+      from,
+    )
+  }
+  chooseFilter(p, 'All industries', 'category', '', refresh)
+  p.append(r)
+  refresh('')
+}
 function officePanel() {
   $('#detail').hidden = true
-  let p = panel('Tech offices · ' + offices.length + ' records')
-  textNode(p, 'p', 'Includes registered addresses. Occupancy may have changed.')
-  btn(p, 'Show Bay Area headquarters', () => {
+  const p = panel('Tech offices')
+  tech = true
+  $('#tech').setAttribute('aria-pressed', true)
+  dirty = true
+  markerStamp = ''
+  textNode(
+    p,
+    'p',
+    'Includes registrations. Check each listing for address evidence.',
+  )
+  const r = document.createElement('div')
+  function refresh() {
+    directoryList(
+      r,
+      offices
+        .filter(matchesOffice)
+        .sort((a, b) => rank(a) - rank(b) || a[0].localeCompare(b[0])),
+      pose,
+    )
+  }
+  chooseFilter(p, 'All industries', 'category', sector, (v) => {
+    sector = v
+    refresh()
+  })
+  chooseFilter(p, 'All office types', 'office_type', recordType, (v) => {
+    recordType = v
+    refresh()
+  })
+  btn(p, 'Nearby tech & investors', () => nearbyOffices())
+  btn(p, 'Bay Area overview', () => {
     jump(places[17])
     regionalMode = true
   })
-  btn(p, 'Find a company', () => {
-    $('#query').focus()
-  })
-  for (let a of offices.slice().sort((a, b) => rank(a) - rank(b)))
-    btn(p, a[0], () => openPlace(a), a.note)
+  p.append(r)
+  refresh()
+  p.scrollTop = 0
+}
+function flightTo(a) {
+  let start = pose.slice()
+  openPlace(a)
+  if (
+    !renderer ||
+    matchMedia('(prefers-reduced-motion: reduce)').matches ||
+    start[2] < 5
+  )
+    return
+  let dest = pose.slice()
+  dest[3] = start[3] + ((((dest[3] - start[3]) % 360) + 540) % 360) - 180
+  const distance = hypot(dest[0] - start[0], dest[1] - start[1])
+  flight = {
+    start,
+    dest,
+    lift: min(13000, distance * 0.44),
+    t: performance.now(),
+  }
+  pose.splice(0, 5, ...start)
+  goal.splice(0, 5, ...start)
+}
+function cinematic(on) {
+  closePopups()
+  document.body.classList.toggle('cinema', on)
+  if (!on) orbiting = false
+  dirty = true
 }
 function textNode(p, t, s) {
   let v = document.createElement(t)
@@ -2458,7 +3177,8 @@ function openPlace(a, move = true) {
     textNode(p, 'p', r.address + ', ' + r.city)
     textNode(p, 'small', r.neighborhood + ' · ' + r.match)
     if (r.ended) textNode(p, 'p', 'Location ended ' + r.ended)
-    if (r.office_type === 'Registered location')
+    if (r.evidence) textNode(p, 'p', r.evidence)
+    else if (r.office_type === 'Registered location')
       textNode(
         p,
         'p',
@@ -2467,7 +3187,11 @@ function openPlace(a, move = true) {
     source(
       p,
       r.source_url,
-      r.city === 'San Francisco' ? 'City record' : 'SEC filing data',
+      r.source_url.includes('data.sfgov')
+        ? 'City record'
+        : r.source_url.includes('sec.gov')
+          ? 'SEC filing data'
+          : 'Address source',
     )
     if (r.corroboration) source(p, r.corroboration, 'Second source')
     textNode(p, 'small', 'Checked ' + r.verification_date)
@@ -2477,6 +3201,7 @@ function openPlace(a, move = true) {
           'action'
       btn(p, 'Street view', () => enter(a))
       btn(p, 'Nearby cafés', () => nearby('café', a.pos))
+      btn(p, 'Nearby tech & investors', () => nearbyOffices(a.pos))
     } else btn(p, 'View Bay Area', () => jump(places[17])).className = 'action'
   } else if (a.url) {
     let p = card(a[0])
@@ -2492,7 +3217,7 @@ function enter(a) {
     goal[0] = a.pos[0]
     goal[1] = a.pos[1]
   }
-  toggleStreet()
+  toggleStreet(a?.o?.building_id ? 'frontage' : undefined)
   $('#detail').hidden = true
   closePopups()
   endTour()
@@ -2529,7 +3254,10 @@ function inspectAt(x, y) {
   }
   let ray = new T.Raycaster()
   ray.setFromCamera({ x: (x / CW) * 2 - 1, y: 1 - (y / CH) * 2 }, cam)
-  const hit = ray.intersectObjects(structures.children, true)[0]
+  const hit = ray.intersectObjects(
+    structures.children.filter((o) => o !== detailSet),
+    true,
+  )[0]
   if (!hit || !structures.visible) return
   let id = hit.object.userData.id?.[hit.face.a]
   if (
@@ -2571,6 +3299,7 @@ function explore() {
   $('#detail').hidden = true
   let p = panel('Explore the city')
   btn(p, 'Nearby cafés', () => nearby('café'))
+  btn(p, 'Nearby tech & investors', () => nearbyOffices())
   btn(p, 'Nearby restaurants', () => nearby('restaurant'))
   btn(p, 'Bars', () => nearby('bar'))
   btn(p, 'Museums', () => nearby('museum'))
@@ -2634,6 +3363,7 @@ function share() {
     +night,
     +tech,
     active?.o?.record || '',
+    condition,
   ]
   const url = location.href.split('#')[0] + '#' + state.join(',')
   history.replaceState(null, '', url)
@@ -2667,7 +3397,12 @@ function restore() {
   if (f.length < 8 || a.some((n) => !isFinite(n))) return
   go(a)
   setStreet(f[5] === '1')
-  night = f[6] === '1'
+  condition = Object.hasOwn(modes, f[9])
+    ? f[9]
+    : f[6] === '1'
+      ? 'night'
+      : 'clear'
+  if (condition !== 'night') lastDay = condition
   tech = f[7] === '1'
   light()
   $('#tech').setAttribute('aria-pressed', tech)
@@ -2679,7 +3414,7 @@ function compact(group) {
   let items = new Map()
   group.updateMatrixWorld(true)
   group.traverse((m) => {
-    if (!m.isMesh) return
+    if (!m.isMesh || m.isInstancedMesh) return
     const g = m.geometry,
       key =
         g === cube
@@ -2708,6 +3443,9 @@ function compact(group) {
     group.add(joined)
   }
 }
+const treesNear = new T.Group(),
+  curbside = new T.Group()
+scene.add(treesNear, curbside)
 const fittings = new T.Group()
 scene.add(fittings)
 const lampMat = new T.MeshBasicMaterial({ color: 0xfff3c9 })

@@ -1,5 +1,5 @@
-Offices: 324 Unique names: 313 Counter({'Registered location': 288, 'Headquarters': 16, 'Principal office': 16, 'Local office': 2, 'Former location': 2})
-Buildings: 165565 Matched: 154 Pins: Counter({'Address match': 299, 'Address point': 13, 'Campus vicinity': 12}) Max address offset (m): 22.1
+Offices: 333 Unique names: 320 Counter({'Registered location': 289, 'Headquarters': 16, 'Principal office': 16, 'Local office': 6, 'Former location': 2, 'Community campus': 2, 'Reported lease': 1, 'Engineering office': 1})
+Buildings: 165565 Matched: 158 Pins: Counter({'Address match': 302, 'Address point': 15, 'Campus vicinity': 14, 'Campus building': 1, 'Road vicinity': 1}) Max address offset (m): 22.1
 POIs: 3275
 F Market & Wharves 55 8178 0.0
 Powell–Hyde cable car 28 3271 0.0
@@ -15,4 +15,7 @@ BART Blue Line 9 20354 0.0
 Caltrain Local 8 28899 0.0
 Golden Gate Ferry · Sausalito 2 11274 0.0
 Treasure Island Ferry 2 2830 0.0
-24714 segments 1934 restrictions Counter({'stop': 4558, 'traffic_signals': 2215, 'crossing': 402, 'give_way': 37}) stop records 316
+San Francisco Bay Ferry · Pier 41 2 3833 0.0
+22 Fillmore · trolleybus 40 8623 0.0
+1 California · trolleybus 47 9270 0.0
+24714 segments 1934 restrictions Counter({'stop': 4558, 'traffic_signals': 2215, 'crossing': 402, 'give_way': 37}) stop records 405

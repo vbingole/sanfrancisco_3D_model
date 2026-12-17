@@ -1,22 +1,105 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>San Francisco · City in Motion</title>
-<meta name="description" content="Explore San Francisco in 3D. Find tech offices, walk the hills, and follow streetcars and ferries around the Bay.">
-<meta property="og:title" content="San Francisco · City in Motion">
-<meta property="og:description" content="Explore a moving 3D model of San Francisco, from the Golden Gate to Mission Bay.">
-<meta property="og:image" content="https://san-francisco-3d-model.greyblanket32.chatgpt.site/preview.jpg">
-<meta property="og:url" content="https://san-francisco-3d-model.greyblanket32.chatgpt.site/">
-<meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="style.css"></head><body>
-<canvas id="city" aria-label="Interactive 3D San Francisco"></canvas>
-<div id="markers"></div>
-<header><div class="identity"><svg viewBox="0 0 48 36" width="43" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 27h46M13 34V4h4v30m14 0V4h4v30M1 23Q10 17 13 6m4 0q7 25 14 0m4 0q4 12 12 17M8 17v10m16-9v9m16-10v10"/></svg><div><b>San Francisco</b><small>CITY IN MOTION</small></div></div>
-<div class="search"><svg viewBox="0 0 24 24" width="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></svg><input id="query" placeholder="Search companies or places" autocomplete="off" aria-label="Search companies or places"><kbd>/</kbd></div>
-<div id="tabs"><button id="tech">Tech offices</button><button id="transit">Transit</button><button id="explore">Explore</button></div><section id="results" hidden></section></header>
-<nav><button id="day">☾ &nbsp; Night</button><button id="layers">Layers</button><button id="share">Share</button><button id="help" aria-label="Navigation help">?</button></nav>
-<section id="panel" hidden></section>
-<aside><button id="north" title="Face north"><span>N</span><svg width="28" viewBox="0 0 24 24"><path fill="#f45432" d="M12 1 5 15l7-3Z"/><path fill="#a4bac7" d="M12 1 19 15l-7-3Z"/></svg></button><div><button id="in" title="Zoom in">+</button><button id="out" title="Zoom out">−</button></div><button id="home" aria-label="Return to waterfront">⌂</button></aside>
-<div id="tour" hidden></div><div id="detail" hidden></div>
-<footer><button id="rotateMode">Orbit</button><button id="panMode">Pan</button><button id="street">Street view</button></footer>
-<div id="walk" hidden><button data-key="a">←</button><button data-key="w">↑</button><button data-key="s">↓</button><button data-key="d">→</button></div>
-<div id="credits"><a href="https://openstreetmap.org/copyright">© OpenStreetMap</a> · OpenFreeMap · OpenMapTiles · <button id="sources">Sources</button></div>
-<div id="loading">Loading San Francisco…</div>
-<script type="module" src="app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>San Francisco · City in Motion</title>
+    <meta
+      name="description"
+      content="Explore San Francisco in 3D. Find tech offices, walk the hills, and follow streetcars and ferries around the Bay."
+    />
+    <meta property="og:title" content="San Francisco · City in Motion" />
+    <meta
+      property="og:description"
+      content="Explore a moving 3D model of San Francisco, from the Golden Gate to Mission Bay."
+    />
+
+
+
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <canvas id="city" aria-label="Interactive 3D San Francisco"></canvas>
+    <button id="reveal" aria-label="Show controls">↙</button>
+    <div id="markers"></div>
+    <header>
+      <div class="identity">
+        <svg
+          viewBox="0 0 48 36"
+          width="43"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path
+            d="M1 27h46M13 34V4h4v30m14 0V4h4v30M1 23Q10 17 13 6m4 0q7 25 14 0m4 0q4 12 12 17M8 17v10m16-9v9m16-10v10"
+          />
+        </svg>
+        <div><b>San Francisco</b><small>CITY IN MOTION</small></div>
+      </div>
+      <div class="search">
+        <svg
+          viewBox="0 0 24 24"
+          width="20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <circle cx="10" cy="10" r="6.8" />
+          <path d="m15 15 6 6" /></svg
+        ><input
+          id="query"
+          placeholder="Search offices or places"
+          autocomplete="off"
+          aria-label="Search companies or places"
+        /><kbd>/</kbd>
+      </div>
+      <div id="tabs">
+        <button id="tech">Tech offices</button
+        ><button id="transit">Transit</button
+        ><button id="explore">Explore</button>
+      </div>
+      <section id="results" hidden></section>
+    </header>
+    <nav>
+      <button id="day">☾ &nbsp; Night</button><button id="weather">Sky</button
+      ><button id="layers">Layers</button><button id="share">Share</button
+      ><button id="help" aria-label="Navigation help">?</button>
+    </nav>
+    <section id="panel" hidden></section>
+    <aside>
+      <button id="north" title="Face north">
+        <span>N</span
+        ><svg width="28" viewBox="0 0 24 24">
+          <path fill="#f45432" d="M12 1 5 15l7-3Z" />
+          <path fill="#a4bac7" d="M12 1 19 15l-7-3Z" />
+        </svg>
+      </button>
+      <div>
+        <button id="in" title="Zoom in">+</button
+        ><button id="out" title="Zoom out">−</button>
+      </div>
+      <button id="home" aria-label="Return to waterfront">⌂</button>
+    </aside>
+    <button id="disembark" hidden>Exit ride</button>
+    <div id="tour" hidden></div>
+    <div id="detail" hidden></div>
+    <footer>
+      <button id="rotateMode">Orbit</button><button id="panMode">Pan</button
+      ><button id="street">Street view</button>
+    </footer>
+    <div id="walk" hidden>
+      <button data-key="a">←</button><button data-key="w">↑</button
+      ><button data-key="s">↓</button><button data-key="d">→</button>
+    </div>
+    <div id="credits">
+      <a href="https://openstreetmap.org/copyright">© OpenStreetMap</a> ·
+      OpenFreeMap · OpenMapTiles · <button id="sources">Sources</button>
+    </div>
+    <div id="loading">Loading San Francisco…</div>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

@@ -1,42 +1,51 @@
 # San Francisco · City in Motion
 
-[Explore the live model](https://san-francisco-3d-model.greyblanket32.chatgpt.site/)
+Interactive reconstruction study, December 17, 2026. This version runs locally. All data and rendering assets needed at runtime are included.
 
-[![Waterfront and skyline](dist/preview.jpg)](https://san-francisco-3d-model.greyblanket32.chatgpt.site/)
+## Start
 
-Search the tech directory, walk through San Francisco or follow a simulated ferry across the Bay. The model uses a fixed geographic snapshot. WebGL 2 provides the most detail. Browsers without WebGL automatically switch to a lighter 3D view with simplified geometry and fewer effects.
+For the full resolution build run this from the repository root.
 
-## Run locally
-
-From the repository root run
-
-```
+```sh
 python3 -m http.server 8090 --bind 127.0.0.1 --directory dist
 ```
 
-Open http://127.0.0.1:8090 in Chrome. Press Ctrl+C to stop. Keep the .gz files as binary files without automatic HTTP decompression. Use hardware acceleration. Desktop loads an 8192-pixel ground texture where supported.
+Open [the local map](http://127.0.0.1:8090/) in a current browser with WebGL 2 and hardware acceleration. Stop with Ctrl+C. No login, token, build server or package install is needed. The site reads the local .gz assets directly. Use the supplied offline HTML edition to open the experience without Python. This edition uses smaller ground and aerial atlases. Regenerate it with `python3 standalone.py` from this directory. It writes one HTML file beside the project directory. Download it fully and open in Chrome. A file viewer may block scripts.
 
-## Explore
+## Try these views
 
-- Drag to orbit and tilt. Right-drag or Shift-drag to pan. Scroll over a location to zoom. Touch uses drag, pinch and twist. The compass faces north and Home returns to the waterfront.
-- Search for ChatGPT, Claude, Cursor, YC, Salesforce, Databricks or a neighborhood. Search also includes cafés, restaurants, bars, museums, viewpoints and named parks. The Tech offices button toggles labels. Explore opens the directory, tours and nearby places.
-- Pick OpenAI, choose Open building, then Street view. Drag to look around, walk with WASD or the arrows, switch to Night and choose Explore → Nearby cafés. Close a card with × or Escape. A building can also be picked directly. Only address-matched buildings have tenant lists.
-- Use Layers → Bay Area overview to see regional pins, or search by city. Nearby companies share buildings, so only a few labels are shown at a time. Use search to resolve overlaps. The two tours are step-through itineraries.
-- Transit opens simulated routes and stops. Selecting an underground route shows its path projected on the surface. Use Clear route to return to the office layer. Share saves a camera, street mode, day/night, tech labels and optional company in the URL. Use the hosted model to share a link with friends. Local links need the same file location or server.
+- [Waterfront](http://127.0.0.1:8090/#3218,-2825,490,-124,23,0,0,0,,clear), [low roof at sunset](http://127.0.0.1:8090/#3130,-2750,325,-130,12,0,0,0,,sunset), [Ferry Building clock](http://127.0.0.1:8090/#3150,-2771,1.8,52,-18,1,0,0,,clear), [bridge in fog](http://127.0.0.1:8090/#-4098,-5328,1980,68,23,0,0,0,,fog) and [Alamo Square](http://127.0.0.1:8090/#-279,-686,1.8,82,-6,1,0,0,,clear). These links target the loopback server above.
+- Drag to rotate and tilt. Right-drag or Shift-drag to pan. Zoom toward the cursor. Pinch and twist with two fingers. Use Street view, then WASD, arrows or the on-screen buttons. The compass resets north. Home returns to the waterfront.
+- Press / to search for ChatGPT, Claude, Cursor, a16z, SPC or a neighborhood. Choose OpenAI → Open building → Street view → Night → Explore → Nearby cafés. Click a footprint to see company records tied to that address. Tech offices opens pin and directory filters. Turn it off to clear filters. Search always covers the complete index.
+- Sky changes light and weather and optionally enables synthesized audio. Layers includes fullscreen where supported and a cinematic orbit. C hides or shows the controls. Escape or the corner arrow leaves cinematic mode.
+- Transit offers stops, following and a simulated forward passenger camera. A tunnel is shown as a surface projection. Select Exit ride to return. Explore includes two step-through tours. Share saves the view, lighting and selected record to a local URL. It does not publish the build.
+- To generate the before-and-after review, run `python3 -m zipfile -e review-captures.zip .` then `python3 comparison.py`. Open the generated SF-Render-Review.html in the parent directory. The original captures are in captures/legacy. Daylight upgrades are in captures/final. The final after-dark captures are in captures/night. The older night pass under captures/final is included to show the lighting correction. The review always uses the later night pass.
 
-## Scope and remaining work
+## Evidence and limits
 
-**Visual fidelity**. The street scene is a geometric reconstruction with photographic surface materials. No location-specific storefront or façade photos are included. The custom landmarks, street furniture, people, trees, cars and signs remain stylized. Water reflections are sampled from a mirrored camera, with simplified waves and wakes. Trees are sparse where public point data are sparse. Unmapped individual windows, doors and signs should not be interpreted as real.
+Read AUDIT.md, SOURCES.md, PROGRESS.md, VERIFICATION.md and validation.txt. The previous release is available in commit a69240a. The separate project download includes its recovery bundle. No credentials or personal browser data are required. The 165,565 polygons in the source database include omitted structures, underground features and replaced landmarks. Most building heights use tags or estimates. The 8 m heightfield includes resampled 1 m survey data where valid, and interpolated older elevations elsewhere. The ground and roof shading uses local aerial imagery. No building has a verified site-specific photo façade. Close views still look procedural. The scenery beyond SF has broad terrain, land cover and pins, with no detailed regional walking model.
 
-**Geography**. The model includes 165,565 building outlines in the San Francisco area. Survey and tag gaps require height estimates. The footprint importer uses closed ways and omits some multipolygon buildings. Terrain, building plinths and entrances are approximate. Street view snaps to a modeled roadside and allows free walking without collision barriers. Roads may overlap sidewalks or clip on steep grades. Bridges use simplified spans and approaches. Beyond SF, coverage is regional terrain, land use, major roads and campus pins. Zoomed regional cities do not have SF-level buildings or walking detail.
+The directory includes 333 records, 320 distinct display names and 3,275 other discovery places. 289 company records represent registrations. No directory entry guarantees current staff presence, access or a current lease. Each record includes evidence and a review date. The filters preserve the source distinctions, including former locations and reported leases. Sectors are editorial classifications. Nearby distances are straight-line.
 
-**Directory**. The 324 company-location records represent 313 display names. There are 16 headquarters, 16 principal offices, 2 local offices, 2 former locations and 288 city registrations. These counts include 12 regional headquarters. The latter are approximate campus-level positions. City registrations can outlast a move and are not proof of current physical tenancy. 299 pins are address-matched to 154 distinct footprints. Another 13 use city address points. See dist/offices.json for each address, coordinates, aliases, type, source and date.
+This is a sampled simulation. Lanes, permissions and signal phases are incomplete. The model supports OSM one-way and numeric speed tags and simple via-node turn rules. Some traffic can overlap, reset or clip, especially on bridge approaches. Transit uses one direction and illustrative speeds. It has no live timetables. People share one walk cycle with a pool of 18 nearby skeletons. Props, bikes, ships, interiors, plantings and wakes are simplified. No collision-free walk guarantee. Lighting, haze, wet asphalt and water are approximations. The canvas fallback is considerably simpler.
 
-**Motion**. Timings are simulated. Cars and pedestrians populate a moving neighborhood. Directed ways, numeric speed limits, simple via-node turn restrictions, stop signs, crosswalk timing, brake lights, blinkers, queues and basic yielding are modeled. There is no complete lane connectivity, conditional restriction parsing, citywide persistent traffic, collision solver or real signal timing. Signal directions use the closest axis. Some vehicles may intersect, reset at dead ends or clip on grades. Train, cable car and ferry runs repeat one mapped direction at illustrative speeds. Route endpoints outside the extract are clipped. No live tracking, timetables or service predictions.
+## Reproduce
 
-## Project and verification
+The dist directory is authoritative. Desktop loads the two parts of the original 8K aerial JPEG in order. Keep both parts together. The single-file build uses the 4K version. The optional Python import utilities use raw inputs outside the repository, including a BBBike extract and city registration downloads. These raw bulk data are excluded. Refreshing data is unnecessary for use. See directory.py for extra records and relief.py, ortho.py, build_tiles.py and urban_field.py for spatial transformations. Source refreshes require validation because upstream data change.
 
-- dist contains all runtime code, data and license files. PROGRESS.md is the checkpoint log. SOURCES.md records provenance. validation.txt is the data audit.
-- Recreate the portable HTML with python3 standalone.py. This does not modify dist.
-- For optional tests, install Python packages playwright and shapely, then install Playwright Chromium or set CHROME to an installed Chromium executable. Run python3 validation.py, python3 check.py p5.py, MOBILE=1 python3 check.py p5.py, python3 check.py interaction.py and python3 check.py network.py from this directory. The test harness starts a loopback server on port 8091 and writes review frames to /tmp. Mobile results are emulation.
-- The remaining Python utilities document the import process. They use a sibling raw directory, which is not required to run the experience. The raw bulk registry, OSM extract and other caches are excluded. The processed files in dist are authoritative for this build. Upstream data change. Recheck source IDs, office classifications and matches before refreshing. Never replace a working snapshot without rerunning the checks.
+Install Playwright for Python, Chromium and Shapely for the tests. CHROME can point to a local Chromium binary. Run the commands below individually.
+
+```sh
+python3 validation.py
+NOSNAP=1 python3 check.py p5.py
+MOBILE=1 NOSNAP=1 python3 check.py p5.py
+NOSNAP=1 python3 check.py interaction.py
+NOSNAP=1 python3 check.py experience.py
+NOSNAP=1 python3 check.py bench.py
+W=680 H=396 python3 qa.py rerender matrix
+TRAFFIC=1 TRAVEL=1 python3 qa.py routes market roof
+python3 comparison.py
+python3 review_test.py
+```
+
+Set DIST to the older dist directory to reproduce the before pass. The photographic comparison uses fixed cameras and paused simulation samples. Frame timing uses a separate running simulation. Re-run the benchmark on the target GPU before making performance claims.

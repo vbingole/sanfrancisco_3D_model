@@ -492,3 +492,140 @@ aside > button {
     display: none;
   }
 }
+#disembark {
+  position: absolute;
+  bottom: 86px;
+  background: #192d37;
+  color: white;
+  padding-inline: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+}
+@media (max-width: 480px) {
+  #weather {
+    font-size: 0;
+  }
+  #weather::after {
+    content: 'Sky';
+    font-size: 12px;
+  }
+}
+:root {
+  color-scheme: light;
+}
+#panel select {
+  font: 500 14px system-ui;
+  width: 100%;
+  padding: 9px;
+  border-radius: 9px;
+  border: 1px solid #233c481e;
+  color: #203544;
+  background: #f3f4f0;
+  margin-bottom: 6px;
+}
+#panel div > small {
+  margin: 9px;
+  display: block;
+  letter-spacing: 0.04em;
+}
+#reveal {
+  display: none;
+  position: absolute;
+  right: 16px;
+  bottom: 22px;
+  background: #0004;
+  color: white;
+  z-index: 6;
+  font-size: 20px;
+}
+body.cinema > :not(#credits):not(#city):not(#reveal) {
+  display: none !important;
+}
+body.cinema #reveal {
+  display: block;
+  opacity: 0.48;
+}
+body.cinema #reveal:hover {
+  opacity: 1;
+}
+#panel,
+#detail,
+header,
+nav,
+footer {
+  background-color: #fffefaef;
+  box-shadow:
+    0 4px 24px #101e2d24,
+    0 0 0 1px #26405112;
+  backdrop-filter: blur(20px);
+}
+#panel,
+#detail {
+  scrollbar-width: thin;
+}
+header .search {
+  border-radius: 10px;
+  background: #e6e8e6c9;
+}
+#panel button,
+#detail button {
+  line-height: 1.38;
+}
+#panel button small {
+  display: block;
+  color: #516877;
+}
+#panel button[aria-pressed='true'] small {
+  color: inherit;
+}
+#panel button:focus-visible,
+#detail button:focus-visible {
+  outline-offset: -2px;
+}
+@media (max-width: 740px) {
+  nav {
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  nav button {
+    font-size: 11.5px;
+    padding-inline: 5px;
+  }
+  .identity b {
+    font-size: 15px;
+  }
+  #tabs {
+    padding-top: 6px;
+  }
+}
+@media (max-width: 410px) {
+  .identity svg {
+    display: none;
+  }
+  nav button {
+    padding-inline: 4px;
+  }
+  .identity b {
+    font-size: 14px;
+  }
+  .identity small {
+    letter-spacing: 0.9px;
+  }
+}
+@media (max-height: 565px) {
+  #panel,
+  #detail {
+    max-height: calc(100dvh - 170px);
+    top: 80px;
+    left: auto;
+    right: 12px;
+  }
+  #panel {
+    width: 246px;
+  }
+  #results {
+    max-height: calc(100dvh - 195px);
+  }
+}
