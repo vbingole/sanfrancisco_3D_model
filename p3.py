@@ -1,0 +1,8 @@
+print(page.evaluate("""()=>{sf.pause();let s=sf.trains.map(t=>t.s);for(let i=0;i<90;i++)sf.advance(.1);return [sf.graph.length,sf.vehicles.length,sf.lines.length,sf.trains.filter((t,i)=>t.s!==s[i]).length,sf.vehicles.filter(c=>c.braking).length,sf.lines.map(l=>l.stops.length)]}"""),flush=True)
+page.evaluate('sf.showLine(1)')
+snap('transit')
+page.evaluate('sf.showLine(12)')
+snap('sausalito')
+page.evaluate('sf.jump(sf.places[0])')
+page.click('#street')
+snap('cars')

@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.openai/
+raw/
+.env*
+.DS_Store

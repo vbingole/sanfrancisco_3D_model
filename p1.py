@@ -1,0 +1,8 @@
+page.evaluate('sf.jump(sf.places[14])')
+snap('hill')
+page.click('#street')
+snap('street')
+page.click('#day')
+page.click('#layers')
+page.get_by_text('Buildings',exact=True).click()
+assert page.evaluate('sf.night&&sf.street&&!sf.structures.visible')

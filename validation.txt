@@ -1,0 +1,18 @@
+Offices: 324 Unique names: 313 Counter({'Registered location': 288, 'Headquarters': 16, 'Principal office': 16, 'Local office': 2, 'Former location': 2})
+Buildings: 165565 Matched: 154 Pins: Counter({'Address match': 299, 'Address point': 13, 'Campus vicinity': 12}) Max address offset (m): 22.1
+POIs: 3275
+F Market & Wharves 55 8178 0.0
+Powell–Hyde cable car 28 3271 0.0
+Powell–Mason cable car 23 2477 0.0
+California cable car 18 2289 0.0
+Muni Metro N Judah 36 14137 0.0
+Muni Metro T Third 22 10582 0.0
+Muni Metro J Church 30 10505 1.9
+Muni Metro M Ocean View 30 14339 0.0
+Muni Metro K Ingleside 25 12509 0.0
+Muni Metro L Taraval 28 12726 0.0
+BART Blue Line 9 20354 0.0
+Caltrain Local 8 28899 0.0
+Golden Gate Ferry · Sausalito 2 11274 0.0
+Treasure Island Ferry 2 2830 0.0
+24714 segments 1934 restrictions Counter({'stop': 4558, 'traffic_signals': 2215, 'crossing': 402, 'give_way': 37}) stop records 316
