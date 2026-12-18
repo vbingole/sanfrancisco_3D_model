@@ -15,7 +15,7 @@ export function sunAt(hour, day = 255) {
   )
 }
 export async function optics(renderer, scene, cam, sun, sky, clock, darkness) {
-  const map = await new RGBELoader().loadAsync('clouds.hdr')
+  const map = await new RGBELoader().loadAsync('fast/sky.hdr')
   map.mapping = T.EquirectangularReflectionMapping
   const probe = new T.PMREMGenerator(renderer)
   const env = probe.fromEquirectangular(map)
@@ -47,12 +47,12 @@ export async function optics(renderer, scene, cam, sun, sky, clock, darkness) {
  vec2 uv=vec2(fract(atan(d.z,d.x)*.15915494+.5+clock*.00022),.50+asin(clamp(d.y,0.,1.))*.31831);
  vec3 hdr=texture2D(atlas,uv).rgb;
  float air=exp(-max(0.,d.y)*6.),m=max(dot(d,direction),0.);
- vec3 c=mix(vec3(.055,.195,.41),haze,air);
- c=mix(c,min(hdr*1.25,vec3(1.9)),.57*(1.-air));
+ vec3 c=mix(vec3(.028,.157,.39),haze,air);
+ c=mix(c,min(hdr*1.25,vec3(1.9)),.36*(1.-air));
  c=mix(c,vec3(.48,.31,.32)*(.35+air)+vec3(.6,.16,.012)*pow(m,6.),amber);
  c+=vec3(1.,.78,.49)*(pow(m,32.)*.45+pow(m,720.)+pow(m,18000.)*14.);
  c=mix(c,vec3(.48,.53,.57)*(.73+min(1.,hdr.g)*.36),cloud);
- c=mix(c,mix(vec3(.002,.005,.015),haze,air),darkness);
+ c=mix(c,mix(vec3(.002,.006,.022),haze+vec3(.031,.011,.004)*pow(air,4.),air),darkness);
  gl_FragColor=vec4(c,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
@@ -74,8 +74,8 @@ export async function optics(renderer, scene, cam, sun, sky, clock, darkness) {
       breaks.push(b > 2400 ? 0.31 : 0.13, 1),
     maxFar: 1650,
     lightDirection: vector.clone().negate(),
-    shadowMapSize: small ? 1024 : 2048,
-    shadowBias: -0.00018,
+    shadowMapSize: small ? 768 : 1536,
+    shadowBias: -0.00025,
     lightFar: 12000,
     lightMargin: 1200,
   })

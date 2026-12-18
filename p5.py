@@ -1,4 +1,5 @@
 page.evaluate('sf.pause()')
+page.wait_for_function("!document.querySelector('#poster') && document.querySelector('#loading').hidden")
 prefix='phone' if page.viewport_size['width']<600 else 'desk'
 snap(prefix+'initial')
 query=page.locator('#query')
@@ -32,15 +33,20 @@ page.click('#day')
 page.click('#tech')
 page.wait_for_timeout(300)
 assert not page.evaluate('sf.night||sf.street')
+# Dismiss the directory or other overlays before dragging over the map.
+page.click('#rotateMode')
+x = 450 if prefix=='desk' else 175
+assert page.evaluate("x=>document.elementFromPoint(x,380).id",x)=='city'
+home_pose=page.evaluate("sf.goal.slice()")
 page.mouse.move(450 if prefix=='desk' else 175,380)
 page.mouse.down()
 page.mouse.move(550 if prefix=='desk' else 250,480,steps=2)
 page.mouse.up()
-assert page.evaluate('sf.goal[3]!==-121')
+assert page.evaluate('sf.goal[3]')!=home_pose[3]
 page.click('#panMode')
 prev=page.evaluate('sf.goal.slice()')
 page.mouse.move(200,380);page.mouse.down();page.mouse.move(240,360);page.mouse.up()
 assert prev[:2]!=page.evaluate('sf.goal.slice(0,2)')
 page.mouse.wheel(0,-238)
-page.wait_for_function('sf.goal[2]<1300')
+page.wait_for_function('initial=>sf.goal[2]<initial',arg=prev[2])
 print(prefix,'journey passed',flush=True)

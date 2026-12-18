@@ -4,16 +4,16 @@ import { sunAt } from './optics.js'
 export const modes = {
   clear: [
     'Clear daylight',
-    15.4,
-    3.55,
-    1.02,
-    0xb9cbd5,
-    0xffedda,
+    8.45,
+    4.05,
+    .89,
+    0xa7bfd4,
+    0xffd4ac,
     0,
     0,
     0,
-    0.00027,
-    1.02,
+    0.000217,
+    .98,
   ],
   morning: [
     'Early morning',

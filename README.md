@@ -1,16 +1,16 @@
 # San Francisco · City in Motion
 
-Interactive reconstruction study, December 17, 2026. This version runs locally. All data and rendering assets needed at runtime are included.
+Waterfront release, December 18, 2026. [Open the public model](https://san-francisco-3d-model.greyblanket32.chatgpt.site/). All data and rendering assets needed at runtime are included.
 
 ## Start
 
-For the full resolution build run this from the repository root.
+To stream the optimized build, run this from the repository root.
 
 ```sh
 python3 -m http.server 8090 --bind 127.0.0.1 --directory dist
 ```
 
-Open [the local map](http://127.0.0.1:8090/) in a current browser with WebGL 2 and hardware acceleration. Stop with Ctrl+C. No login, token, build server or package install is needed. The site reads the local .gz assets directly. Use the supplied offline HTML edition to open the experience without Python. This edition uses smaller ground and aerial atlases. Regenerate it with `python3 standalone.py` from this directory. It writes one HTML file beside the project directory. Download it fully and open in Chrome. A file viewer may block scripts.
+Open [the local map](http://127.0.0.1:8090/) in a current browser with WebGL 2 and hardware acceleration. Stop with Ctrl+C. No login, token, build server or package install is needed. The site reads the local .gz assets directly. Use the supplied offline HTML edition to open the experience without Python. Both editions use smaller ground and aerial atlases. The offline file includes all neighborhoods in the download. Regenerate it with `python3 standalone.py` from this directory. It writes one HTML file beside the project directory. Download it fully and open in Chrome. A file viewer may block scripts.
 
 ## Try these views
 
@@ -31,7 +31,7 @@ This is a sampled simulation. Lanes, permissions and signal phases are incomplet
 
 ## Reproduce
 
-The dist directory is authoritative. Desktop loads the two parts of the original 8K aerial JPEG in order. Keep both parts together. The single-file build uses the 4K version. The optional Python import utilities use raw inputs outside the repository, including a BBBike extract and city registration downloads. These raw bulk data are excluded. Refreshing data is unnecessary for use. See directory.py for extra records and relief.py, ortho.py, build_tiles.py and urban_field.py for spatial transformations. Source refreshes require validation because upstream data change.
+The dist directory is authoritative. Both builds use dist/fast assets including a 2K aerial. The 8K and 4K originals are retained as sources. Rebuild textures with bash optimize.sh and python3 bake-light.py. To measure local startup, run OUT=/tmp/waterfront python3 profile.py using Playwright and Chromium. Use POSTER=1 to also capture the scene without controls and the night view. The earlier release is preserved at 3c040e4. The optional Python import utilities use raw inputs outside the repository, including a BBBike extract and city registration downloads. These raw bulk data are excluded. Refreshing data is unnecessary for use. See directory.py for extra records and relief.py, ortho.py, build_tiles.py and urban_field.py for spatial transformations. Source refreshes require validation because upstream data change.
 
 Install Playwright for Python, Chromium and Shapely for the tests. CHROME can point to a local Chromium binary. Run the commands below individually.
 
@@ -49,3 +49,7 @@ python3 review_test.py
 ```
 
 Set DIST to the older dist directory to reproduce the before pass. The photographic comparison uses fixed cameras and paused simulation samples. Frame timing uses a separate running simulation. Re-run the benchmark on the target GPU before making performance claims.
+
+## Publishing improvements
+
+The shared ChatGPT Site checks the public main branch for changes under dist/ on page load. Commit tested static assets together. Reload an open tab to check for updates. If GitHub is unavailable, the site can use a previously cached release or its bundled version. Changes to Python scripts or documentation alone have no effect on the displayed model.

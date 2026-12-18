@@ -23,6 +23,7 @@
   </head>
   <body>
     <canvas id="city" aria-label="Interactive 3D San Francisco"></canvas>
+    <img id="poster" alt="" src="opening.jpg" fetchpriority="high" />
     <button id="reveal" aria-label="Show controls">↙</button>
     <div id="markers"></div>
     <header>
@@ -99,7 +100,7 @@
       <a href="https://openstreetmap.org/copyright">© OpenStreetMap</a> ·
       OpenFreeMap · OpenMapTiles · <button id="sources">Sources</button>
     </div>
-    <div id="loading">Loading San Francisco…</div>
+    <div id="loading" role="status">Loading 3D view…</div>
     <script type="module" src="app.js"></script>
   </body>
 </html>

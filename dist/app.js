@@ -48,7 +48,7 @@ const fingers = new Map(),
 const v = (...a) => new T.Vector3(...a),
   geo = (lon, lat) => [(lon + 122.43) * 88100, (37.77 - lat) * 111000],
   ll = (x, z) => [x / 88100 - 122.43, 37.77 - z / 111000]
-const home = [2930, -2560, 1210, -119, 14],
+const home = [3040, -2580, 905, -118, 11],
   goal = home.slice(),
   pose = home.slice(),
   fov = 1 / Math.tan(27 * rad)
@@ -82,7 +82,7 @@ function light() {
   illuminate(condition, lens, scene, sky, sun, renderer)
   wet.value = Number(condition === 'rain')
   sea.material.color.set(
-    night ? 0x08142b : condition === 'sunset' ? 0x302e33 : 0x173a45,
+    night ? 0x08142b : condition === 'sunset' ? 0x302e33 : 0x0b414b,
   )
   $('#weather').title = modes[condition][0]
   $('#weather').textContent = 'Sky'
@@ -148,7 +148,12 @@ function follow() {
 function isBoat(i) {
   return i < 0 || (i >= 12 && i <= 14)
 }
-async function data(name, bin = false) {
+const resources=new Map()
+function data(name,bin=false){
+  if(!resources.has(name))resources.set(name,loadData(name,bin))
+  return resources.get(name)
+}
+async function loadData(name, bin = false) {
   const r = await fetch(name + '.gz')
   if (!r.ok) throw Error(name)
   const body = await r.blob()
@@ -194,45 +199,27 @@ function terrain(map, city) {
       '#include <map_fragment>',
       '#include <map_fragment>\n if(diffuseColor.b>diffuseColor.r*1.55 && diffuseColor.b>diffuseColor.g*1.4)discard;',
     ))
-  const start = city ? -8192 : -24576,
-    end = city ? 8192 : 65536,
-    size = city ? 512 : 8192,
-    step = city ? 8 : 256,
-    n = size / step
-  for (let x = start; x < end; x += size)
-    for (let z = start; z < end; z += size) {
-      if (!city && x >= -8192 && x < 8192 && z >= -8192 && z < 8192) continue
-      let g = new T.PlaneGeometry(size, size, n, n),
-        p = g.attributes.position
-      for (let i = 0; i < p.count; i++) {
-        let a = x + (i % (n + 1)) * step,
-          b = z + Math.floor(i / (n + 1)) * step
-        p.setXYZ(i, a, height(a, b), b)
-        g.attributes.uv.setXY(
-          i,
-          (a - start) / (end - start),
-          1 - (b - start) / (end - start),
-        )
-      }
-      g.computeVertexNormals()
-      let mesh = new T.Mesh(g, mat)
-      world.add(mesh)
-      if (city) {
-        let idx = []
-        for (let a = 0; a < n; a += 4)
-          for (let b = 0; b < n; b += 4) {
-            let i = a * (n + 1) + b,
-              j = i + 4 * (n + 1)
-            idx.push(i, j, i + 4, i + 4, j, j + 4)
-          }
-        mesh.userData = {
-          x: x + 256,
-          z: z + 256,
-          high: g.index,
-          low: new T.Uint16BufferAttribute(idx, 1),
-        }
-      }
-    }
+  // Allocate fine survey meshes only where they are visible at walking scale.
+  const start = city ? -8192 : -24576, end = city ? 8192 : 65536
+  const size = city ? 512 : 8192
+  for(let x=start; x<end; x+=size) for(let z=start; z<end; z+=size) {
+    if(!city && x>=-8192 && x<8192 && z>=-8192 && z<8192)continue
+    const m=new T.Mesh(grid(x,z,city,city?32:256),mat)
+    if(city)m.userData={x:x+256,z:z+256,low:m.geometry}
+    world.add(m)
+  }
+}
+function grid(x,z,city,step){
+  const size=city?512:8192, n=size/step, offset=city?8192:24576, span=city?16384:90112
+  const g=new T.PlaneGeometry(size,size,n,n)
+  const {position,uv}=g.attributes
+  for(let i=0;i<position.count;i++){
+    const a=x+(i%(n+1))*step,b=z+Math.floor(i/(n+1))*step
+    position.setXYZ(i,a,height(a,b),b)
+    uv.setXY(i,(a+offset)/span,1-(b+offset)/span)
+  }
+  g.computeVertexNormals()
+  return g
 }
 const matCache = new Map()
 function mat(c) {
@@ -437,6 +424,7 @@ function block(cell, lod) {
     let y = base + h,
       co = colors[id % colors.length].slice()
     let kind = style(id, h, pts[0].x, pts[0].y)
+    if ([123559872,104599975,123559869].includes(id)) kind=4
     co[2] = (kind + 1) * 0.07
     for (let i = 0; i < pts.length; i++) {
       let a = pts[i],
@@ -474,8 +462,9 @@ function dispose(g) {
     if (o.geometry !== cube && o.geometry !== tube) o.geometry?.dispose()
   g.clear()
 }
-function roadView(x, z) {
-  if (hypot(roadCenter[0] - x, roadCenter[1] - z) < 100) return
+function roadView(x, z, distant=false) {
+  if (hypot(roadCenter[0] - x, roadCenter[1] - z) < 100 && roadCenter[2]===distant) return
+  if(!distant){
   embellish(x, z)
   streetscape(x, z)
   canopies.start()
@@ -487,8 +476,9 @@ function roadView(x, z) {
   })
   curbside.clear()
   fixtures(curbside, x, z, graph, height, canopies)
+  }
   dispose(streets)
-  roadCenter = [x, z]
+  roadCenter = [x, z, distant]
   let b = new Batch()
   const pave = color(0xb4b1a8),
     asphalt = color(0x515154),
@@ -499,7 +489,7 @@ function roadView(x, z) {
       let [a, d] = path[j - 1],
         [e, f] = path[j],
         len = hypot(e - a, f - d)
-      if (!len || hypot(a - x, d - z) > 430 + len) continue
+      if (!len || hypot(a - x, d - z) > (distant?890:430) + len) continue
       let dx = (e - a) / len,
         dz = (f - d) / len,
         w = width / 2
@@ -519,8 +509,8 @@ function roadView(x, z) {
           u - t,
         )
       }
-      for (let t = 0; t < len; t += 3) {
-        let u = min(len, t + 3)
+      for (let t = 0; t < len; t += distant?15:3) {
+        let u = min(len, t + (distant?15:3))
         strip(t - 0.15, u + 0.15, -w, w, 0.075, asphalt)
         for (let s of [-1, 1]) {
           strip(t, u, s * w, s * (w + 2.45), 0.19, pave)
@@ -545,6 +535,7 @@ function roadView(x, z) {
   let pavement = b.mesh(flat)
   pavement.receiveShadow = true
   streets.add(pavement)
+  if(distant)return
   for (let [a, d] of doors)
     if (hypot(a - x, d - z) < 190)
       box(streets, a, height(a, d) + 1.32, d, 1.15, 2.6, 1.15, 0x473e35)
@@ -557,6 +548,10 @@ function updateCity() {
   treesNear.visible = trees.visible && streets.visible
   curbside.visible = streets.visible
   if (streets.visible) roadView(x, z)
+  if (l>=600 && l<1800) {
+    streets.visible=true
+    roadView(x,z,true)
+  }
   if (hypot(x - focus[0], z - focus[1]) > 80 || focus[2] !== l < 2600) {
     for (let c of detailSet.children)
       c.traverse((o) => {
@@ -575,11 +570,14 @@ function updateCity() {
   for (let m of world.children) {
     let a = m.userData
 
-    if (a.high)
-      m.geometry.index =
-        hypot(a.x - x, a.z - z) < (l < 400 ? 790 : 1250) && l < 3600
-          ? a.high
-          : a.low
+    if (!a.low) continue
+    const dist = hypot(a.x-x,a.z-z)
+    if (dist < (l < 400 ? 790 : 1250) && l < 3600) {
+      m.geometry = a.high ||= grid(a.x-256,a.z-256,true,8)
+    } else {
+      m.geometry = a.low
+      if(a.high && dist>2450){a.high.dispose();a.high=null}
+    }
   }
   for (let cell of cells) {
     let d = hypot(cell[0] * 512 + 256 - x, cell[1] * 512 + 256 - z)
@@ -1325,21 +1323,17 @@ function animate(now) {
 }
 async function start() {
   let city, bay
+  for(const name of ['traffic','lines','shops','places','trees'])data(name)
   ;[dem, regional, roads, cells, doors, city, bay] = await Promise.all([
     data('relief', true),
     data('bay', true),
     data('roads'),
     data('tiles/core'),
     data('doors'),
-    tex(
-      !renderer ||
-        innerWidth < 750 ||
-        renderer.capabilities.maxTextureSize < 8192
-        ? 'city-small.png'
-        : 'city.png',
-    ),
-    tex('bay.png'),
+    tex('fast/city.webp'),
+    tex('fast/bay.webp'),
   ])
+  $('#loading').textContent='Building the skyline…'
   if (renderer) {
     terrain(city, true)
     terrain(bay, false)
@@ -1347,7 +1341,7 @@ async function start() {
   } else {
     setupSoftware(city.image, bay.image)
   }
-  const districts = ['ne', 'nw', 'se', 'sw'].map((k) => data('tiles/' + k))
+
   graphSetup(...(await Promise.all([data('traffic'), data('lines')])))
   if (renderer) {
     bayLife = harbor(moving, clock)
@@ -1387,18 +1381,25 @@ async function start() {
     greenery()
   }
   setup()
-  for (const district of districts)
-    district.then((batch) => {
-      cells.push(...batch)
-      focus = [1e6, 1e6]
-      lastL = ''
-      dirty = true
-    })
+  // Keep the first draw independent of the outer neighborhoods.
+  async function moreDistricts(){
+    for (const name of ['ne','nw','se','sw']) {
+      try {
+        cells.push(...await data('tiles/'+name))
+        focus = [1e6,1e6]
+        lastL = ''
+        dirty = true
+        await new Promise(r=>setTimeout(r,250))
+      } catch(err){console.warn('District unavailable',name,err)}
+    }
+  }
+  setTimeout(moreDistricts,1900)
   light()
   await discovery()
   restore()
-  $('#loading').hidden = true
+  $('#loading').textContent='Drawing the waterfront…'
   animate(performance.now())
+  requestAnimationFrame(()=>{ $('#loading').hidden=true; $('#poster')?.remove() })
   ready = true
   window.sf = {
     junction,
@@ -1475,45 +1476,34 @@ const darkness = { value: 0 },
   furniture = new T.Group()
 structures.add(landmarks, detailSet)
 scene.add(trees, furniture)
-const reflection = new T.WebGLRenderTarget(512, 320),
+const reflection = new T.WebGLRenderTarget(768, 480),
   mirror = cam.clone()
 let treeData,
   visualOn = true,
   lastShadow = '',
   waterStamp = ''
 const materials = async () => {
-  const [road, paving, plaster, brick, t] = await Promise.all([
+  const [road, paving, plaster, brick, t, image, spillTexture, canopyTexture] = await Promise.all([
     ...'asphalt_02 concrete_pavement grey_plaster red_brick_03'
       .split(' ')
-      .map((k) => tex(k + '.jpg')),
+      .map((k) => tex('fast/'+k+'.webp')),
     data('trees'),
+    tex('fast/ortho.webp'),
+    new T.TextureLoader().loadAsync('fast/spill.webp'),
+    new T.TextureLoader().loadAsync('fast/canopy.webp'),
   ])
   treeData = t
   for (let m of [road, paving, plaster, brick])
     m.wrapS = m.wrapT = T.RepeatWrapping
-  if (window.localAsset || innerWidth < 750 || renderer.capabilities.maxTextureSize < 8192) {
-    aerial = await tex('ortho-mobile.jpg')
-  } else {
-    // Reassemble the original 8192px JPEG in order, without transcoding.
-    const parts = await Promise.all(['ortho.part0', 'ortho.part1'].map(async path => {
-      const res = await fetch(path)
-      if (!res.ok) throw new Error('Unable to load ' + path)
-      return res.blob()
-    }))
-    const uri = URL.createObjectURL(new Blob(parts, {type: 'image/jpeg'}))
-    try {
-      aerial = await tex(uri)
-    } finally {
-      URL.revokeObjectURL(uri)
-    }
-  }
+  aerial = image
   const can = document.createElement('canvas')
   can.width = can.height = 2048
-  const ctx = can.getContext('2d')
+  const ctx = can.getContext('2d',{willReadFrequently:true})
   ctx.drawImage(world.children[0].material.map.image, 0, 0, 2048, 2048)
   mask = ctx.getImageData(0, 0, 2048, 2048).data
-  const spill = streetLightField(roads)
-  const canopy = { value: await new T.TextureLoader().loadAsync('canopy.png') }
+  const spill = {value:spillTexture}
+  spill.value.flipY = false
+  const canopy = { value: canopyTexture }
   canopy.value.flipY = false
   for (const o of world.children) {
     const m = o.material
@@ -1567,7 +1557,7 @@ const materials = async () => {
     }
   }
   const loadLinear = async (name) => {
-    const m = await new T.TextureLoader().loadAsync(name + '.jpg')
+    const m = await new T.TextureLoader().loadAsync('fast/' + name + '.webp')
     m.wrapS = m.wrapT = T.RepeatWrapping
     m.anisotropy = 4
     return { value: m }
@@ -1679,7 +1669,7 @@ const materials = async () => {
  float glass=0.; vec3 glow=vec3(0.);
  vec2 rn=vec2(0.);
  if(q.x<-.5){
-  diffuseColor.rgb=vec3(.15,.15,.14)*(.37+texture2D(plaster,wp.xz*.16).r+texture2D(ortho,vec2(wp.x,-wp.z)/16384.+.5).r*3.);
+  diffuseColor.rgb=vec3(.15,.15,.14)*(.20+texture2D(plaster,wp.xz*.16).r*.57+texture2D(ortho,vec2(wp.x,-wp.z)/16384.+.5).r*2.4);
   vec2 r=fract(wp.xz*.13);if(r.x>.77&&r.y>.77)diffuseColor.rgb*=.74;
  }else{
   bool tall=type==1.||type==2.||type==4.||type==5.||type==6.||type==7.;
@@ -1701,6 +1691,9 @@ const materials = async () => {
   stone*=.92+.09*sin(floor(q.x*1.5)*33.+floor(q.y*.9));
   stone*=1.-.22*(1.-smoothstep(.0,.11,abs(border.y-margin.y)));
   diffuseColor.rgb=stone;
+  vec2 fw=max(fwidth(f),vec2(.001));
+  vec2 coverage=smoothstep(margin-fw*.45,margin+fw*.45,border);
+  float px=max(fw.x,fw.y);
   if(border.x>margin.x&&border.y>margin.y){
    glass=1.;
    if(border.x<margin.x+.022||border.y<margin.y+.018||abs(u.x-.5)<.012||abs(u.y-.70)<.014)glass=0.12;
@@ -1737,21 +1730,74 @@ const materials = async () => {
    }
    if(rr>.82&&u.y>.48)tint=mix(tint,vec3(.56,.54,.46),.42);
    diffuseColor.rgb=mix(vec3(.04),tint,glass);
-   if((rr>.71+.12*sin(floor(f.y)*2.4+vColor.r*70.)||shop)&&glass>.9)glow=mix(vec3(1.,.52,.17),vec3(.96,.9,.74),rnd(rn+2.))*(.3+.6*rr);
+   if((rr>.71+.12*sin(floor(f.y)*2.4+vColor.r*70.)||shop)&&glass>.9)glow=mix(vec3(1.,.52,.17),vec3(.69,.86,1.),rnd(rn+2.))*(.3+.6*rr);
   }
   if(!tall&&border.y<.026)diffuseColor.rgb*=.65;
-  float farFade=smoothstep(.09,.62,max(fwidth(f.x),fwidth(f.y)));
+  float farFade=smoothstep(.14,.65,px);
   vec3 distant=tall?(type==5.?vec3(.145,.083,.05):type==4.?vec3(.29,.27,.25):type==7.?vec3(.066,.102,.103):type==2.?vec3(.139,.208,.249):vec3(.101,.13,.15))+.09*vec3(sin(q.y*1.68)*.42+sin(wp.x*.14+wp.z*.15)*.23):stone*.72;
-  diffuseColor.rgb=mix(diffuseColor.rgb,distant,farFade*.88);glass=mix(glass,tall?.65:.13,farFade);glow*=(1.-farFade*.52)*(.47+.42*rnd(rn+9.));
+  float seed=rnd(floor(vColor.rg*80.));
+  float row=rnd(vec2(floor(f.y),seed));
+  float windowGroup=rnd(vec2(floor(f.x*.23),floor(f.y)));
+  float band=1.-smoothstep(.01,.07+min(.1,fw.y*.38),border.y);
+  vec3 pale=vec3(.43,.36,.27);
+  if (tall) {
+   vec3 colorway=mix(vec3(.02,.07,.115),vec3(.14,.235,.278),seed);
+   if(type==4.)colorway=mix(vec3(.25,.237,.213),pale,seed);
+   if(type==5.)colorway=vec3(.18,.108,.075);
+   if(type==7.)colorway=vec3(.045,.104,.099);
+   if(type==2.)colorway=vec3(.057,.166,.24);
+   colorway*=.78+.35*smoothstep(12.,184.,wp.y)+row*.18;
+   float shine=pow(1.-abs(dot(normalize(norm),normalize(cameraPosition-wp))),2.);
+   colorway+=vec3(.09,.103,.12)*shine;
+   distant=colorway*(.89+windowGroup*.16-.34*band);
+   vec3 skyGlass=mix(colorway*.48,colorway*1.38,smoothstep(3.,158.,wp.y));
+   skyGlass+=vec3(.19,.18,.15)*step(.84,windowGroup)*step(.47,row);
+   diffuseColor.rgb=mix(diffuseColor.rgb,skyGlass,glass*.58);
+  }
+  vec3 medium=mix(stone, diffuseColor.rgb,coverage.x*coverage.y);
+  float windowArea = (1.-margin.x*2.)*(1.-margin.y*2.);
+  vec3 blockColor=mix(stone*.74,distant,tall?windowArea:.43);
+  diffuseColor.rgb=mix(medium,blockColor,farFade);
+  glass=mix(glass,tall?windowArea*.76:.13,farFade);
+  glow*=(1.-farFade*.52)*(.47+.42*rnd(rn+9.));
+  if(tall) {
+    vec3 eye=normalize(cameraPosition-wp);
+    vec3 mirrorDir=reflect(-eye,normalize(norm));
+    float family=rnd(floor(vColor.rg*55.));
+    float windowLight=smoothstep(.03,.51,wp.y*.0022+family*.15+mirrorDir.y*.46);
+    float strip=rnd(vec2(floor(q.x/4.),floor(q.y/11.)));
+    vec3 cold=mix(vec3(.012,.051,.08),vec3(.35,.51,.61),windowLight);
+    cold*=.86+.09*strip+.16*row;
+    if(type==4.)cold*=vec3(.87,.78,.73);
+    if(type==5.)cold*=vec3(1.,.68,.44);
+    if(type==7.)cold*=vec3(.64,.88,.75);
+    float rib=step(.79,fract(q.x*.285));
+    diffuseColor.rgb=mix(diffuseColor.rgb,cold,glass*.62*(1.-darkness));
+    diffuseColor.rgb+=vec3(.068,.059,.043)*rib*step(.5,type)*step(3.5,type);
+    diffuseColor.rgb*=.93+.14*strip;
+  }
   vec3 ao=texture2D(canopy,wp.xz/16384.+.5).rgb;
   diffuseColor.rgb*=mix(.42,1.,smoothstep(.5,7.,q.y))*(1.-.68*ao.b*exp(-q.y*.028));
  }
  `,
-    `outgoingLight+=darkness*diffuseColor.rgb*(.042+vec3(.39,.22,.12)*texture2D(spill,wp.xz/16384.+.5).x*exp(-max(q.y,0.)*.164))+glow*darkness*darkness*.62+glass*vec3(.02,.04,.06)*(1.-darkness);`,
+    `outgoingLight+=darkness*diffuseColor.rgb*(.042+vec3(.39,.22,.12)*texture2D(spill,wp.xz/16384.+.5).x*exp(-max(q.y,0.)*.164))+glow*darkness*darkness*1.28+glass*vec3(.02,.04,.06)*(1.-darkness);`,
   )
+  const waves=new Uint8Array(256*256)
+  let state=73951
+  for(let i=0;i<waves.length;i++){
+    state=(Math.imul(state,1664525)+1013904223)>>>0
+    waves[i]=state>>>24
+  }
+  const noise=new T.DataTexture(waves,256,256,T.RedFormat)
+  noise.wrapS=noise.wrapT=T.RepeatWrapping
+  noise.magFilter=T.LinearFilter
+  noise.minFilter=T.LinearMipmapLinearFilter
+  noise.generateMipmaps=true
+  noise.needsUpdate=true
   surface(
     sea.material,
     {
+      seaNoise:{value:noise},
       normalRoad,
       reflection: { value: reflection.texture },
       coast: { value: world.children[0].material.map },
@@ -1760,23 +1806,36 @@ const materials = async () => {
  vec2 st=gl_FragCoord.xy/vec2(VIEW_W,VIEW_H);
  vec2 p=wp.xz;vec3 vdir=normalize(cameraPosition-wp);
  float range=length(wp-cameraPosition);
- vec2 swell=texture2D(normalRoad,p*vec2(.006,.017)+clock*vec2(.005,.004)).rg-.5;
- vec2 over=texture2D(normalRoad,p.yx*vec2(.098,.032)+clock*vec2(.009,.004)+swell*.047).rg-.5;
- float chop=sin(p.x*.043+p.y*.052+clock*.79+swell.r*1.5);
- float s=clamp((swell.x+over.y)*4.5+chop*.21,-1.4,1.4);
- float fine=rnd(floor(p*2.+clock*.76))-.5;
- float amp=.23+.77*exp(-range*.0017);
- vec2 ripple=clamp((swell+over)*4.,vec2(-1.),vec2(1.))*amp+vec2(chop,-chop)*.076;
- vec3 N=normalize(vec3(ripple.x*.095,1.,ripple.y*.14));
- vec3 mir=texture2D(reflection,clamp(vec2(1.-st.x,st.y)+vec2(.006,.014)*ripple,0.,1.)).rgb;
+ vec2 wind=vec2(dot(p,vec2(.81,-.59)),dot(p,vec2(.59,.81)));
+ vec2 swell=texture2D(normalRoad,wind*vec2(.0025,.005)+clock*vec2(.004,.007)).rg-.5;
+ vec2 over=texture2D(normalRoad,p.yx*vec2(.012,.0047)+clock*vec2(.011,.004)+swell*.04).rg-.5;
+ vec2 grain=texture2D(normalRoad,wind*vec2(.021,.067)-clock*.012).rg-.5;
+ float s=clamp((swell.x+over.y+grain.y)*4.,-1.4,1.4);
+ float fine=rnd(gl_FragCoord.xy)-.5;
+ float amp=.65+.35*exp(-range*.0017);
+ vec2 ripple=clamp((swell+over*.69+grain)*6.5,vec2(-1.),vec2(1.))*amp;
+ vec3 N=normalize(vec3(ripple.x*.14,1.,ripple.y*.125));
+ vec3 mir=texture2D(reflection,clamp(vec2(1.-st.x,st.y)+vec2(.019,.059)*ripple,0.,1.)).rgb;
  float fres=pow(1.-max(0.,dot(vdir,N)),3.5);
- float spec=pow(max(0.,dot(reflect(-vdir,N),solar)),260.);
+ float spec=pow(max(0.,dot(reflect(-vdir,N),solar)),210.);
  vec2 uv=vec2(p.x,-p.y)/16384.+.5;
  vec3 sampleCoast=textureLod(coast,uv,4.).rgb;
  float shallow=step(abs(uv.x-.5),.498)*step(abs(uv.y-.5),.498)*smoothstep(.31,.89,sampleCoast.r/max(.001,sampleCoast.b));
  float foam=shallow*smoothstep(.58,1.64,s+fine*1.4);
- vec3 under=diffuseColor.rgb*(1.+shallow*.44)+vec3(.004,.007,.007)*s*amp;
- diffuseColor.rgb=mix(under,mir,.17+fres*.54)+vec3(.91,.75,.52)*spec*(1.-darkness)*(1.-cover)*1.78+vec3(.58,.68,.64)*foam*(1.-.9*darkness);
+ float gust=texture2D(normalRoad,p*.00051+clock*.0008).r-.5;
+ float w=clamp((grain.r+swell.g+over.y)*4.,-1.,1.);
+ vec2 drift=wind*vec2(.00135,.0028)+clock*.00055;
+ float n1=texture2D(seaNoise,drift).x;
+ float n2=texture2D(seaNoise,drift*vec2(2.1,4.2)+n1*.05+clock*.004).x;
+ float n3=texture2D(seaNoise,drift*vec2(4.8,10.6)-n2*.031-clock*.005).x;
+ float n4=texture2D(seaNoise,p*.00018).x;
+ w=clamp(.23*w+.86*(n2+n3-1.)+.46*(n1-.5),-1.,1.);
+ gust=n4-.5;
+ mir*=.89+.44*(n3-.5);
+ vec3 under=diffuseColor.rgb*(.95+shallow*.46+.49*gust+.52*w+.47*s*amp+.20*fine);
+ float spark=pow(max(0.,w),3.)*max(.0,2.*fine)*(.102+.035*max(.0,gust));
+ under+=vec3(.65,.87,1.)*spark*(1.-darkness);
+ diffuseColor.rgb=mix(under,mir,.10+fres*.32+darkness*.17)+vec3(.91,.75,.52)*spec*(1.-darkness)*(1.-cover)*.55+vec3(.58,.68,.64)*foam*(1.-.9*darkness);
  `.replace('vec2(VIEW_W,VIEW_H)', 'screenSize'),
   )
   let old = sea.material.onBeforeCompile
@@ -1810,21 +1869,17 @@ function icons() {
     z = -2195,
     y = height(x, z),
     blue = 0x6093ae
-  for (let j = 0; j < 81; j++) {
-    let r = 33 - 9 * (j / 81) ** 3.4
-    column(
-      landmarks,
-      x,
-      z,
-      y + j * 4,
-      r - 0.16,
-      r,
-      4,
-      j > 73 ? 0x9dbfcb : blue,
-      36,
-    )
-    column(landmarks, x, z, y + j * 4, r + 0.42, r + 0.42, 0.62, 0xbac8ca, 36)
+  const tower = new T.InstancedMesh(new T.CylinderGeometry(1,1,1,60),new T.MeshStandardMaterial({metalness:.36,roughness:.22,envMapIntensity:.65}),162)
+  const matrix=new T.Matrix4()
+  for(let j=0;j<81;j++){
+    const r=33-9*(j/81)**3.4
+    tower.setMatrixAt(2*j,matrix.makeScale(r,4,r).setPosition(x,y+4*j+2,z))
+    tower.setMatrixAt(2*j+1,matrix.makeScale(r+.45,.54,r+.45).setPosition(x,y+4*j+.27,z))
+    tower.setColorAt(2*j,new T.Color(j>73?0x97b7c4:0x326278).multiplyScalar(.88+j*.002))
+    tower.setColorAt(2*j+1,new T.Color(0x99a8af))
   }
+  tower.castShadow=tower.receiveShadow=true
+  landmarks.add(tower)
   column(landmarks, x, z, y + 324, 21, 24, 2, white)
   x = 2397.5
   z = -2793.2
@@ -1864,6 +1919,39 @@ function icons() {
       slate,
       j * 0.524,
     )
+  // Narrow structural bays along the Embarcadero, with bands of pale concrete.
+  const waterfront=new Kit(landmarks)
+  const facades=new Set([32612608,32612520,32612538,616812910,445566153,588355355])
+  for(const [, , towers] of cells) for(const [h,id,...pts] of towers){
+    if(!facades.has(id)) continue
+    let base=0
+    for(let j=0;j<pts.length;j+=2) base=max(base,height(pts[j]/10,pts[j+1]/10))
+    for(let j=0;j<pts.length;j+=2){
+      const xx=pts[j]/10, zz=pts[j+1]/10,dx=pts[(j+2)%pts.length]/10-xx,dz=pts[(j+3)%pts.length]/10-zz,
+        a=-atan2(dz,dx),len=hypot(dx,dz),braces=id===445566153
+      if(len<3)continue
+      const n=Math.max(1,Math.round(len/(braces?4:3.6)))
+      const c=braces?0x99b8be:0xc9c0af
+      for(let k=0;k<n;k++)waterfront.box(xx+dx*k/n,base+h/2,zz+dz*k/n,.46,h,.94,c,a)
+      for(let k=0;k<=h;k+=braces?40:11.8)waterfront.box(xx+dx/2,base+k,zz+dz/2,len+.6,.72,1.2,c,a)
+      waterfront.box(xx+dx/2,base+h-.66,zz+dz/2,len+.8,1.5,1.58,c,a)
+      if(braces && len>13) for(let m=0;m<4;m++){
+        const rise=h/4
+        waterfront.box(xx+dx/2,base+rise*(m+.5),zz+dz/2,hypot(len,rise),1.78,1.68,0xd7d9ce,a,0,(m%2?1:-1)*atan2(rise,len))
+      }
+    }
+  }
+  // Approximate pitched metal roofs and pier pilings at the ferry landings.
+  for(const [px,pz,w,d,a,h] of [[3334,-2678,42,49,.624,15],[3364,-2866,42,29,.512,16]]){
+    const pier=new Kit(landmarks,px,height(px,pz),pz,a)
+    for(const side of [-1,1]){
+      pier.box(0,h+1.6,side*d*.25,w+1,1,d*.54,0x8a9391,0,side*.24)
+      for(let i=-5;i<=5;i++)pier.col(i*w/10,-1,side*(d/2+1),.55,5,0x51453b)
+      pier.box(0,0,side*(d/2+1),w+2,1.4,3.6,0xb7ab94)
+    }
+    pier.finish()
+  }
+  waterfront.finish()
   terminal(landmarks, height, darkness)
   const districtLandmarks = new T.Group()
   landmarks.add(districtLandmarks)
@@ -2214,7 +2302,7 @@ function graphSetup([edges, signals, turns], routes) {
       trains.push({
         line,
         i,
-        s: isBoat(i) ? (i === 12 ? 320 : 1090) : j * 1100 + 35,
+        s: isBoat(i) ? (i === 12 ? 170 : i===14 ? 75 : 1090) : j * 1100 + 35,
         wait: 0,
       })
     return line
@@ -2678,7 +2766,18 @@ function drawMotion() {
     if (boat) {
       let L = ship ? 147 : 35,
         B = ship ? 26 : 9
-      part(0, 1.3, 0, B, 3, L, ship ? 0x394857 : 0xe9ecdf)
+      if(ship) part(0,1.3,0,B,3,L,0x394857)
+      else {
+        for (const side of [-1,1]){
+          part(side*3.25,.84,-1,1.85,2.65,L-3,0x234859)
+          part(side*3.25,1.34,15,1.46,2,4.2,0xf1f0e7)
+          part(side*4.17,2.0,-.5,.24,.48,L-3,0x306983)
+          part(side*3.35,7,-8,.8,2,3.5,0x2b414c)
+        }
+        part(0,2.32,-1,B,.94,L-4,0xe9e8dd)
+        part(0,7.9,1,B*.72,1.2,3.4,0x193544)
+        part(0,8.7,1,B*.88,.34,4.1,0xf3f4ea)
+      }
       part(0, 4, -3, B * 0.92, 3, L * 0.7, 0x27536a)
       part(0, 6, -4, B * 0.94, 1, L * 0.76, 0xf2f2ec)
       part(0, 8, -L * 0.17, B * 0.63, 3, L * 0.36, 0xe5e4de)
@@ -3658,18 +3757,19 @@ function setupSoftware(city, bay) {
         for (let j = 0; j < CW; j++, X += side * ca, Z += side * sa) {
           const inner = abs(X) < 8192 && abs(Z) < 8192,
             buf = inner ? local : far
-          const U = inner ? 2048 + X / 4 : (24576 + X) / 22,
-            V = inner ? 2048 + Z / 4 : (24576 + Z) / 22
-          const p = ((U | 0) + (V | 0) * 4096) * 4,
+          const span=inner?city.width:bay.width
+          const U=(inner?(8192+X)/16384:(24576+X)/90112)*span,
+            V=(inner?(8192+Z)/16384:(24576+Z)/90112)*span
+          const p = ((U | 0) + (V | 0) * span) * 4,
             r = buf[p],
             g = buf[p + 1],
             b = buf[p + 2],
             q = (i * CW + j) * 4
           const water =
             U < 0 ||
-            U >= 4096 ||
+            U >= span ||
             V < 0 ||
-            V >= 4096 ||
+            V >= span ||
             (b > r * 1.5 && b > g * 1.4)
           pix[q] = (water ? 42 : r) * m + fog * (night ? 22 : 194)
           pix[q + 1] = (water ? 112 : g) * m + fog * (night ? 36 : 215)

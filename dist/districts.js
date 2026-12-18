@@ -13,6 +13,8 @@ export function style(id, h, x, z) {
   if ([1047709621, 1047709622, 1410182008, 1410183655].includes(id)) return 2
   if (x > 3000 && z > -720 && z < 1340 && h > 19) return [4, 6, 7][id % 3]
   if (id === 128245373) return 4
+  if ([445566153,72963089,260291405,611390934,693629257].includes(id)) return 2
+  if ([588355355,32946526,32612484,1279505488].includes(id)) return 4
   if (ec.includes(id)) return 4
   if (id === 288511106) return 5
   if (x > 1460 && x < 2250 && z < -2420 && z > -3030 && h < 40) return 3
