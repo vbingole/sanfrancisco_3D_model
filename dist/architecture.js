@@ -133,7 +133,7 @@ function spring(r, depth) {
     bevelEnabled: false,
   })
 }
-export function terminal(parent, height, darkness) {
+export function terminal(parent, height, darkness, fronts) {
   const y = height(3206, -2823),
     kit = new Kit(parent, 3224.5, y, -2834.5, -0.936)
   const b = kit.box.bind(kit),
@@ -145,13 +145,26 @@ export function terminal(parent, height, darkness) {
   b(0, 15.7, 0, 188, 4.8, 11, glass)
   for (let s of [-1, 1]) {
     b(0, 18.6, s * 3, 192, 0.45, 6.4, 0x6c5c50, 0, 0.28 * s)
-    b(0, 15, s * 14, 201, 0.42, 19, 0x91634a, 0, 0.119 * s)
+    b(0, 15, s * 14, 201, 0.42, 19, 0x575452, 0, 0.119 * s)
     for (let k = -92; k <= 92; k += 2)
       b(k, 16.6, s * 5.56, 0.13, 2.8, 0.14, cream)
     for (let a of [-1, 1])
       for (let k = 0; k < 10; k++) {
         b(a * (103 + k * 0.19), -0.35, 0.7 * s * k, 1, 1, 1, bronze)
       }
+  }
+  // Palm crowns with individually inclined, segmented fronds in the plaza.
+  for(const row of [-1,1])for(let j=0;j<7;j++){
+    const x=row*(21+j*13),z=39+3*Math.sin(j*33),h=8.3+1.38*Math.cos(j*44)
+    p(x,h/2,z,.33,h,0x716149)
+    for(let f=0;f<18;f++){
+      const a=f*2.399+j,dy=(f%4)*.31
+      for(let t=0;t<4;t++){
+        const r=(t+.5)*.91
+        b(x+Math.sin(a)*r,h+r*(.72+dy*.56)-r*r*.29,z+Math.cos(a)*r,
+          [.42,.78,.67,.32][t],.155,1.27,[0x485522,0x637133,0x394f2a][f%3],a,Math.atan(r*.58-.72-dy*.56))
+      }
+    }
   }
   const arch = spring(2.56, 1.7)
   for (const side of [1, -1]) {
@@ -305,7 +318,9 @@ export function terminal(parent, height, darkness) {
 
   kit.g.traverse((o) => {
     if (!o.isInstancedMesh) return
+    o.material.customProgramCacheKey=()=>"waterfront-arcade"
     o.material.onBeforeCompile = (s) => {
+      s.uniforms.fronts = {value:fronts}
       s.uniforms.dark = darkness
       s.vertexShader =
         'varying vec3 vp;\n' +
@@ -314,10 +329,19 @@ export function terminal(parent, height, darkness) {
           '#include <begin_vertex>\nvp=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;',
         )
       s.fragmentShader =
-        'varying vec3 vp; uniform float dark;\n' +
+        'varying vec3 vp; uniform float dark; uniform sampler2D fronts;\n' +
         s.fragmentShader.replace(
           '#include <opaque_fragment>',
           `
+    vec2 rel=vp.xz-vec2(3224.5,-2834.5);
+    float along=dot(rel,vec2(.593,.805));
+    float across=dot(rel,vec2(-.805,.593));
+    float level=vp.y-${y.toFixed(3)};
+    if(abs(across)>18.&&abs(across)<23.5&&abs(along)>10.&&level>5.9&&level<14.){
+      vec2 st=vec2(fract((along+3.2)/89.6),(level-5.9)/8.1);
+      vec3 arch=texture2D(fronts,(vec2(.008)+st*.984)/3.).rgb;
+      outgoingLight*=mix(vec3(1.),vec3(.43)+arch*1.5,.75);
+    }
     float d=length(vp.xz-vec2(3207.,-2821.));
     float beams=.4+.6*pow(abs(cos(dot(vp.xz,vec2(.594,.805))*.493)),4.);
     float lamp=smoothstep(2.,6.,vp.y)*(.25*beams+.65*exp(-.006*d*d));

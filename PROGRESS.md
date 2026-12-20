@@ -21,3 +21,12 @@ Run the packaged dist directory with python3 -m http.server 8090 -d dist.
 - Compared local streamed startup in Chromium SwiftShader at 1100 × 700. Resource bodies at app readiness dropped from 77.0 MB to 11.8 MB. Individual samples were 21.7 s and 7.5 s. See review-waterfront for captures and limits. No public-site measurements.
 - Ran the standalone HTML on desktop and in phone emulation. OpenAI search, building selection, street mode, night without camera drift, café discovery and local view link worked. Mobile rotation test initially hit an overlay. Selecting Orbit before dragging and checking that the pointer targets the canvas passed rotation, pan and zoom.
 - Remaining issues include generic ground-floor façades, repeated window patterns, reduced map detail and a substantial first render cost. The tested dist assets are ready for publication on the existing URL.
+
+## 20 December 2026 • Bridge and photographic materials
+
+- Kept 130d5b8 as the pre-change checkpoint. Rebuilt the Golden Gate towers, approaches, suspended spans, railings, deck trusses and simulated traffic. Corrected One Market Plaza tower massing and added the photographic bays, arcade and interior materials described in SOURCES.md.
+- Catalogued 270 images for a separate offline reference library. Tested category filters, search, and ZIP integrity. The renderer uses nine source images via a 649,192-byte WebP. See source-images for sampling coordinates, licenses and rebuild instructions.
+- Inspected real [matched captures](review-photos/README.md) and daylight and night scenes. Checked a fresh load of the shared Golden Gate camera. Chromium SwiftShader local resource bodies at readiness grew from 11.80 to 12.48 MB. One waterfront sample took 8.53 s compared with 5.46 s earlier on this host. Timings vary with contention and exclude internet latency. This release does not fix startup speed.
+- Desktop QA caught a scroll-wheel dead zone over the Google pin after a pan. Forwarded the same wheel handling to the marker layer.
+- Further work includes close-range entrances, repeated storefronts, detailed terrain near Fort Point, and replacing generic vehicles and people. Public photos and simulated traffic do not verify office occupancy or transit status.
+- Reran p5.py after the fix. Desktop and phone emulation passed OpenAI search, building details, street view, exact camera retention through night and layer changes, nearby café, view sharing, orbit, pan and scroll zoom.

@@ -1,3 +1,4 @@
+import {gate,crossing} from './gate.js'
 import { reuse } from './reuse.js'
 let composite
 import { streetLightField, wash } from './illumination.js'
@@ -82,7 +83,7 @@ function light() {
   illuminate(condition, lens, scene, sky, sun, renderer)
   wet.value = Number(condition === 'rain')
   sea.material.color.set(
-    night ? 0x08142b : condition === 'sunset' ? 0x302e33 : 0x0b414b,
+    night ? 0x08142b : condition === 'sunset' ? 0x302e33 : 0x14515d,
   )
   $('#weather').title = modes[condition][0]
   $('#weather').textContent = 'Sky'
@@ -320,15 +321,7 @@ function bridge(a, b, h, w, top, c, towers) {
   }
 }
 function spans() {
-  bridge(
-    geo(-122.47404, 37.807),
-    geo(-122.479, 37.829),
-    70,
-    27,
-    227,
-    0xcf4528,
-    [0.236, 0.764],
-  )
+  gate(bridges,decks,lampMat)
   bridge(
     [3465, -1800],
     [5752, -4494],
@@ -398,6 +391,7 @@ function block(cell, lod) {
     if (h < lod) break
     if (
       [
+        1330586852,1560010163,1560010162,1560010165,1560010164,
         431972186,
         24222973,
         28824850,
@@ -425,7 +419,26 @@ function block(cell, lod) {
       co = colors[id % colors.length].slice()
     let kind = style(id, h, pts[0].x, pts[0].y)
     if ([123559872,104599975,123559869].includes(id)) kind=4
-    co[2] = (kind + 1) * 0.07
+    // The last color component carries both a procedural material and a photo slot.
+    const slot = [32612608,32612520,32612538,616812910].includes(id) ? 2 :
+      id===32612484?7:id===224938559?5:
+      (h>45 && h<129 && id%4===0 && pts[0].y>-2400)?4:
+      h>85 && kind===4?3:0
+    co[2] = (kind + 1 + 10*slot) * 0.07
+    if (id===132238424) {
+      // Spear and Steuart rise from the same mapped podium. Approximate upper plates.
+      for(const [cx,cz,w,d,roof] of [[3139.3,-2559.6,37,34,172],[3171.5,-2592,35,37,111]]){
+        const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>
+          [cx+(u*w-v*d)*.35355,cz+(u*w+v*d)*.35355])
+        const at=(i,a)=>[corners[i][0],a,corners[i][1]]
+        for(let i=0;i<4;i++){
+          const j=(i+1)%4
+          batch.quad(at(i,y-.2),at(j,y-.2),at(j,base+roof),at(i,base+roof),[.61,.44,2.45],i%2?d:w,roof-h,id)
+        }
+        batch.quad(at(0,base+roof),at(3,base+roof),at(2,base+roof),at(1,base+roof),[.34,.32,.31],-1,-1,id)
+        batch.uv.fill(-1,batch.uv.length-8)
+      }
+    }
     for (let i = 0; i < pts.length; i++) {
       let a = pts[i],
         b = pts[(i + 1) % pts.length],
@@ -770,7 +783,8 @@ function installCityControls() {
   }
   // Mac trackpads deliver two-finger swipes as wheel events, not touches.
   // Use the dominant axis, keeping diagonal swipes from also changing scale.
-  cvs.addEventListener(
+  // Labels sit over the canvas. Keep cursor zoom active over office pins.
+  for (const surface of [cvs, document.getElementById('markers')]) surface.addEventListener(
     'wheel',
     (e) => {
       if (!cam) return
@@ -858,7 +872,7 @@ function zoom(ratio, u = CW / 2, v = CH / 2, nu = u, nv = v, twist = 0) {
 const places = [
   ['Ferry Building', -122.3936, 37.7955, 520, -125, 17],
   ['Salesforce Tower', -122.397, 37.78977, 860, -83, 25],
-  ['Golden Gate Bridge', -122.478, 37.8199, 3200, -68, 14],
+  ['Golden Gate Bridge', -122.478547, 37.819369, 1180, -24, 5],
   ['Alcatraz Island', -122.423, 37.8267, 1100, 165, 22],
   ['Bay Bridge', -122.378, 37.798, 3100, -135, 20],
   ['Financial District', -122.401, 37.794, 1100, -43, 30],
@@ -1144,7 +1158,7 @@ function setup() {
     textNode(
       p,
       'p',
-      'Representative façades. Simulated traffic and service. Registration alone does not confirm occupancy.',
+      'Photographic façade samples and representative materials. See the credits for exact matches. Simulated traffic and service. Registration alone does not confirm occupancy.',
     )
     source(p, 'SOURCES.md', 'Full credits and licenses')
     source(p, 'https://data.sfgov.org/d/g8m3-pdis', 'SF business registry')
@@ -1483,7 +1497,7 @@ let treeData,
   lastShadow = '',
   waterStamp = ''
 const materials = async () => {
-  const [road, paving, plaster, brick, t, image, spillTexture, canopyTexture] = await Promise.all([
+  const [road, paving, plaster, brick, t, image, spillTexture, canopyTexture, fronts] = await Promise.all([
     ...'asphalt_02 concrete_pavement grey_plaster red_brick_03'
       .split(' ')
       .map((k) => tex('fast/'+k+'.webp')),
@@ -1491,6 +1505,7 @@ const materials = async () => {
     tex('fast/ortho.webp'),
     new T.TextureLoader().loadAsync('fast/spill.webp'),
     new T.TextureLoader().loadAsync('fast/canopy.webp'),
+    tex('fast/frontage.webp'),
   ])
   treeData = t
   for (let m of [road, paving, plaster, brick])
@@ -1540,6 +1555,14 @@ const materials = async () => {
        if(max(block.x,block.y)>.497 && surf.r>.2)surf*=.77;
        vec3 land=mix(surf,photo*.88, (.18+.82*smoothstep(14.,90.,da)));
        diffuseColor.rgb=mix(diffuseColor.rgb,land,.94)*max(.35,1.-oc.g*.44-oc.b*.23);
+      }
+      if(geoPos.z<-3750.&&geoPos.x< -2600. && geoPos.y>1.5) {
+        vec2 at=geoPos.xz;
+        float crag=texture2D(ortho,vec2(.14,.85)+fract(at*.0018)*.066).r;
+        float rough=texture2D(ortho,vec2(.18,.86)+fract(at*.0057)*.067).g;
+        float cliffs=1.-smoothstep(.48,.92,abs(normalize(cross(dFdx(geoPos),dFdy(geoPos))).y));
+        diffuseColor.rgb*=.72+1.15*crag+.82*rough;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.18,.143,.113)*(.34+crag*2.+rough),cliffs*.72);
       }
       float tile=fract(sin(dot(floor(geoPos.xz/2.),vec2(.518,15.42)))*100.);
       diffuseColor.rgb*=.93+.1*tile;
@@ -1662,10 +1685,14 @@ const materials = async () => {
       ortho: { value: aerial },
       plaster: { value: plaster },
       brick: { value: brick },
+      fronts: {value:fronts},
     },
     `
  vec2 q=coord;
- float type=floor(vColor.b/.07+.5)-1.;
+ float tag=floor(vColor.b/.07+.5)-1.;
+ float slot=floor(tag/10.);
+ float type=mod(tag,10.);
+ vec3 bounce=vec3(0.);
  float glass=0.; vec3 glow=vec3(0.);
  vec2 rn=vec2(0.);
  if(q.x<-.5){
@@ -1776,11 +1803,62 @@ const materials = async () => {
     diffuseColor.rgb+=vec3(.068,.059,.043)*rib*step(.5,type)*step(3.5,type);
     diffuseColor.rgb*=.93+.14*strip;
   }
+  // Reflected horizon changes with the eye vector. The ground-floor
+  // interiors sit behind the existing mullions, with a depth offset.
+  vec3 eyeRay=normalize(wp-cameraPosition);
+  vec3 face=normalize(norm);
+  vec3 mirror=reflect(eyeRay,face);
+  vec3 sideAxis=normalize(vec3(face.z,0.,-face.x));
+  float horizontal=dot(eyeRay,sideAxis);
+  float distanceToWall=length(cameraPosition-wp);
+  float phi=.5+atan(mirror.x,mirror.z)*.15915494;
+  float waviness=(rnd(rn)-.5)*.006;
+  vec2 uvSky=vec2(abs(fract(phi*2.+waviness)*2.-1.),clamp(.32+mirror.y*.56+wp.y*.00185+waviness,.012,.99));
+  vec3 skyline=texture2D(fronts,(vec2(.01,2.01)+uvSky*.98)/3.).rgb;
+  float strength=1.-smoothstep(300.,2100.,distanceToWall);
+  if(slot>.5 && q.y>4.6){
+    vec2 scale=slot==2.?vec2(43.,121.):slot==3.?vec2(34.,95.):slot==4.?vec2(62.,51.):slot==5.?vec2(34.,15.8):vec2(39.,153.);
+    vec2 t=q/scale;
+    if(slot==5.)t.y=(q.y-4.7)/scale.y;
+    vec2 index=vec2(mod(slot,3.),2.-floor(slot/3.));
+    vec2 g=vec2(.008)+fract(t)*.984;
+    vec3 panel=textureGrad(fronts,(index+g)/3.,dFdx(t)*.328,dFdy(t)*.328).rgb;
+    if(slot==2.)panel=panel*1.78+vec3(.038,.037,.034);
+    if(slot==3.)panel=panel*1.48;
+    if(slot==7.)panel=panel*1.25;
+    if(slot==5.)panel*=vec3(1.4,1.24,1.05);
+    float maskPhoto=1.-smoothstep(.07,.39,panel.r);
+    diffuseColor.rgb=mix(diffuseColor.rgb,panel,(.80+.16*strength)*(1.-darkness*.88));
+    glass=mix(glass,maskPhoto*.78,.83);
+  }
+  if(shop&&q.y>.78&&distanceToWall<320.){
+    float office=tall?1.:0.;
+    vec2 interior=vec2(q.x+horizontal*2.42,q.y+eyeRay.y*1.6-.64);
+    vec2 uu=vec2(abs(fract(interior.x*.055)*2.-1.),clamp(interior.y/4.32,.02,.98));
+    vec3 photo=texture2D(fronts,(mix(vec2(2.,0.),vec2(1.,2.),office)+.016+uu*.968)/3.).rgb;
+    float through=glass*(1.-smoothstep(90.,320.,distanceToWall));
+    diffuseColor.rgb=mix(diffuseColor.rgb,photo*.50,through*.89);
+    glow=mix(glow,photo*vec3(1.54,1.08,.78)+vec3(.012,.009,.006),through);
+    bounce+=through*photo*.31;
+  }
+  float fresnel=pow(1.-abs(dot(eyeRay,face)),3.);
+  float lightGlass=glass*(tall?.86:.54)*(.44+.56*strength);
+  bounce+=skyline*lightGlass*(.59+.47*fresnel);
+  if(tall && slot<.5) {
+    diffuseColor.rgb*=.73;
+    float spandrel=1.-smoothstep(.018,.056+min(fw.y,.27),border.y);
+    diffuseColor.rgb*=1.-spandrel*.24;
+  }
+  // Terminate façades with a recessed base and a continuous sill.
+  float baseBand=1.-smoothstep(.025,.072+fw.y,abs(q.y-4.57));
+  float baseShadow=smoothstep(3.9,4.53,q.y)*step(q.y,4.56);
+  diffuseColor.rgb*=1.-baseBand*.6-.25*baseShadow;
+  bounce*=1.-.58*baseBand;
   vec3 ao=texture2D(canopy,wp.xz/16384.+.5).rgb;
   diffuseColor.rgb*=mix(.42,1.,smoothstep(.5,7.,q.y))*(1.-.68*ao.b*exp(-q.y*.028));
  }
  `,
-    `outgoingLight+=darkness*diffuseColor.rgb*(.042+vec3(.39,.22,.12)*texture2D(spill,wp.xz/16384.+.5).x*exp(-max(q.y,0.)*.164))+glow*darkness*darkness*1.28+glass*vec3(.02,.04,.06)*(1.-darkness);`,
+    `outgoingLight+=bounce*(1.-darkness)+darkness*diffuseColor.rgb*(.042+vec3(.39,.22,.12)*texture2D(spill,wp.xz/16384.+.5).x*exp(-max(q.y,0.)*.164))+glow*darkness*darkness*1.28+glass*vec3(.02,.04,.06)*(1.-darkness);`,
   )
   const waves=new Uint8Array(256*256)
   let state=73951
@@ -1833,6 +1911,8 @@ const materials = async () => {
  gust=n4-.5;
  mir*=.89+.44*(n3-.5);
  vec3 under=diffuseColor.rgb*(.95+shallow*.46+.49*gust+.52*w+.47*s*amp+.20*fine);
+ float chop=texture2D(seaNoise,p*vec2(.048,.17)+swell*.21-clock*.007).x;
+ under+=vec3(.036,.055,.063)*(.35+chop)*(.25+fres)*(1.-darkness);
  float spark=pow(max(0.,w),3.)*max(.0,2.*fine)*(.102+.035*max(.0,gust));
  under+=vec3(.65,.87,1.)*spark*(1.-darkness);
  diffuseColor.rgb=mix(under,mir,.10+fres*.32+darkness*.17)+vec3(.91,.75,.52)*spec*(1.-darkness)*(1.-cover)*.55+vec3(.58,.68,.64)*foam*(1.-.9*darkness);
@@ -1853,10 +1933,10 @@ const materials = async () => {
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.type = T.PCFSoftShadowMap
   for (let o of world.children) o.receiveShadow = true
-  icons()
+  icons(fronts)
 }
 const screen = new T.Vector2()
-function icons() {
+function icons(fronts) {
   function column(g, x, z, y, a, b, h, c, n = 32) {
     let m = new T.Mesh(new T.CylinderGeometry(a, b, h, n), mat(c))
     m.position.set(x, y + h / 2, z)
@@ -1952,7 +2032,25 @@ function icons() {
     pier.finish()
   }
   waterfront.finish()
-  terminal(landmarks, height, darkness)
+  terminal(landmarks, height, darkness, fronts)
+  const trimKit=new Kit(landmarks)
+  for (const [cx,cz,w,d,h] of [[3139.3,-2559.6,37,34,172],[3171.5,-2592,35,37,111]]){
+    const detail=new Kit(trimKit.g,cx,height(cx,cz),cz,-Math.PI/4)
+    const color=0xcfcfc9
+    for(let side of [-1,1]){
+      for(let i=0;i<=6;i++){
+        detail.box(w*(i/6-.5),h/2+14,side*d*.5,.83,h-28,1.48,color)
+        detail.box(side*w*.5,h/2+14,d*(i/6-.5),1.48,h-28,.83,color)
+      }
+      for(let y=29;y<=h;y+=4.1){
+        detail.box(0,y,side*d*.5,w,.38,1.2,0xa9aca9)
+        detail.box(side*w*.5,y,0,1.2,.38,d,0xa9aca9)
+      }
+    }
+    detail.box(0,h,0,w+1.44,2.5,d+1.44,color)
+    detail.box(0,h+2,0,w*.68,3,d*.49,0x7b7d7b)
+    detail.finish()
+  }
   const districtLandmarks = new T.Group()
   landmarks.add(districtLandmarks)
   icons2(districtLandmarks, height, geo)
@@ -2570,6 +2668,7 @@ function drawMotion() {
   crowd.start()
   fleet.count = lamps.count = tires.count = spheres.count = 0
   const [cx, cz, l] = pose
+  if(bridges.visible) crossing(simTime,pose,autos,instance,night)
   if (l < 3300) {
     spawn()
     for (let c of vehicles) {
